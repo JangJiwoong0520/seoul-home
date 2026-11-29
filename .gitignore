@@ -1,0 +1,13 @@
+# 비밀값·로컬 설정
+.env
+.env.*
+# 원본 캐시(공개 데이터는 docs/data/ 에만 둔다)
+/data/
+# 파이썬
+__pycache__/
+.venv/
+*.pyc
+# 로그·내보내기
+*.log
+exports/
+.DS_Store
