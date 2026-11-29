@@ -61,7 +61,7 @@ def show_json(body: str) -> dict | None:
     header = resp.get("header", {})
     body_ = resp.get("body", {})
     print(f"  resultCode={header.get('resultCode')} resultMsg={header.get('resultMsg')} totalCount={body_.get('totalCount')}")
-    items = body_.get("items")
+    items = body_.get("items") or body_.get("item")
     if isinstance(items, dict):
         items = items.get("item", items)
     if isinstance(items, dict):
@@ -79,6 +79,7 @@ def check(name: str, path: str, params: dict) -> dict | None:
     print(f"\n=== {name}")
     status, body = call(path, params)
     print(f"  HTTP {status}")
+    print("  원문 앞부분:", mask(body[:600]).replace("\n", " "))
     if status != 200:
         print("  응답 앞부분:", mask(body[:300]).replace("\n", " "))
         return None
