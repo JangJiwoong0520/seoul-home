@@ -52,12 +52,18 @@ def load_months(kind: str):
         yield json.loads(Path(f).read_text(encoding="utf-8"))
 
 
+def norm_road(r: str) -> str:
+    """'서울특별시 성동구 왕십리로 410' / '왕십리로 410' → '왕십리로410'"""
+    m = re.search(r"([가-힣0-9]+(?:로|길))\s*(\d+(?:-\d+)?)", r or "")
+    return f"{m.group(1)}{m.group(2)}" if m else ""
+
+
 def kapt_index():
     path = DATA / "kapt" / "seoul.json"
     if not path.exists():
-        return {}, {}
+        return {}, {}, {}, {}
     items = json.loads(path.read_text(encoding="utf-8"))["items"]
-    by_jibun, by_name = {}, {}
+    by_jibun, by_name, by_road, by_umd = {}, {}, {}, defaultdict(list)
     for code, v in items.items():
         addr = (v.get("addr") or "").split()
         umd = v.get("umd") or ""
@@ -69,7 +75,25 @@ def kapt_index():
         if jibun:
             by_jibun.setdefault((v.get("gu"), umd, jibun), (code, v))
         by_name.setdefault((v.get("gu"), umd, norm_name(v.get("name"))), (code, v))
-    return by_jibun, by_name
+        if norm_road(v.get("road")):
+            by_road.setdefault((v.get("gu"), norm_road(v.get("road"))), (code, v))
+        by_umd[(v.get("gu"), umd)].append((norm_name(v.get("name")), code, v))
+    return by_jibun, by_name, by_road, by_umd
+
+
+def match_kapt(idx, gu, umd, jibun, name, road):
+    """지번 → 도로명 → 이름 일치 → 이름 포함(같은 동 안에서 한 곳만 맞을 때) 순서로 찾는다."""
+    by_jibun, by_name, by_road, by_umd = idx
+    k = (by_jibun.get((gu, umd, norm_jibun(jibun))) or by_road.get((gu, norm_road(road)))
+         or by_name.get((gu, umd, norm_name(name))))
+    if k:
+        return k
+    n = norm_name(name)
+    if len(n) >= 3:
+        cands = [(c, v) for kn, c, v in by_umd.get((gu, umd), []) if kn and (n in kn or kn in n)]
+        if len(cands) == 1:
+            return cands[0]
+    return None
 
 
 def main():
@@ -114,13 +138,13 @@ def main():
                 continue
             rents[seq].append([ym * 100 + (day or 1), area, deposit, monthly or 0])
 
-    by_jibun, by_name = kapt_index()
+    idx = kapt_index()
     matched = 0
     items = []
     detail = defaultdict(dict)
     for seq, (name, umd, jibun, build_year, road) in apts.items():
         gu = seq.split("-")[0]
-        k = by_jibun.get((gu, umd, norm_jibun(jibun))) or by_name.get((gu, umd, norm_name(name)))
+        k = match_kapt(idx, gu, umd, jibun, name, road)
         kinfo = k[1] if k else {}
         if k:
             matched += 1
@@ -154,7 +178,7 @@ def main():
         last_ymd = max((t[0] for t in ts if not t[4]), default=None)
         items.append([
             seq, name, gu, umd, build_year,
-            kinfo.get("households"), kinfo.get("dongs"), kinfo.get("topFloor"),
+            kinfo.get("households") or None, kinfo.get("dongs") or None, kinfo.get("topFloor") or None,
             road, last_ymd, areas,
         ])
         detail[gu][seq] = {
@@ -165,7 +189,7 @@ def main():
     updated = now.isoformat(timespec="seconds")
     write_json(DATA / "complexes.json", {
         "updated_at": updated,
-        "sources": list(sources.values()) + (["국토교통부 공동주택 단지 정보(K-apt)"] if by_jibun else []),
+        "sources": list(sources.values()) + (["국토교통부 공동주택 단지 정보(K-apt)"] if idx[0] else []),
         "note": "가격 단위 만원. 해제 거래 제외. 추정시세=최근 6개월 거래(직거래 제외) 중간값.",
         "cols": ["aptSeq", "name", "gu", "umd", "buildYear", "households", "dongs", "topFloor",
                  "road", "lastDeal", "areas"],
