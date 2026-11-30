@@ -79,7 +79,13 @@ def main() -> int:
     done = failed = streak = 0
     for code in todo[:BASIS_BUDGET]:
         try:
-            body = get_json("AptBasisInfoServiceV5/getAphusBassInfoV5", {"kaptCode": code})
+            try:
+                body = get_json("AptBasisInfoServiceV5/getAphusBassInfoV5", {"kaptCode": code})
+            except RuntimeError as e:
+                if not str(e).startswith("04"):
+                    raise
+                time.sleep(10)  # 서버 일시 오류(04)는 10초 쉬고 한 번만 다시
+                body = get_json("AptBasisInfoServiceV5/getAphusBassInfoV5", {"kaptCode": code})
             it = body.get("item") or {}
             for src, dst in FIELDS.items():
                 v = it.get(src)
@@ -98,7 +104,7 @@ def main() -> int:
             if streak >= 5:
                 print("연속 5회 실패로 중단")
                 break
-        time.sleep(0.1)
+        time.sleep(0.5)  # 너무 빠르면 서버 오류(04)가 나서 천천히
     left = sum(1 for v in items.values() if "households" not in v)
     print(f"기본정보: 성공 {done}, 실패 {failed}, 남은 단지 {left}")
 
