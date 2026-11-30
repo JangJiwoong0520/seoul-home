@@ -30,9 +30,11 @@ region:
     "11740": 강동구
 
 collect:
-  history_months: 60        # 처음에 받을 과거 기간(개월)
-  refresh_months: 3         # 매일 다시 받는 최근 기간(신고 지연·해제 반영)
-  daily_call_budget: 8000   # 하루 한도 10,000회 중 여유를 두고 사용
+  trade_history_months: 60  # 매매: 처음에 받을 과거 기간(개월)
+  rent_history_months: 24   # 전월세: 건수가 많아 2년만 보관
+  refresh_months: 3         # 매일 다시 받는 최근 기간(이번 달 포함, 신고 지연·해제 반영)
+  call_budget_per_api: 8000 # API별 하루 한도 10,000회 중 여유를 두고 사용
+  rows_per_page: 1000
 
 filters_default:
   areas_m2: [59, 84]        # 전용면적 기본 필터(±3㎡로 묶음)
