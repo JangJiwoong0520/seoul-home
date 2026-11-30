@@ -102,6 +102,7 @@ def main():
     now = datetime.now(KST)
     cur_ym = now.year * 100 + now.month
     est_from = ym_add(cur_ym, -(EST_MONTHS - 1))
+    y1_from = ym_add(cur_ym, -11)
 
     apts = {}                      # aptSeq -> [name, umd, jibun, buildYear, road]
     apt_ym = {}                    # aptSeq -> 마지막으로 본 달(최신 정보 우선)
@@ -174,6 +175,7 @@ def main():
                 est,
                 high[2] if high else None, high[0] if high else None,
                 jeonse_med, len(jeonse), ratio,
+                sum(1 for t in valid if t[0] // 100 >= y1_from),
             ])
         last_ymd = max((t[0] for t in ts if not t[4]), default=None)
         items.append([
@@ -194,7 +196,7 @@ def main():
         "cols": ["aptSeq", "name", "gu", "umd", "buildYear", "households", "dongs", "topFloor",
                  "road", "lastDeal", "areas"],
         "areaCols": ["area", "deals", "lastDate", "lastPrice", "est", "high", "highDate",
-                     "jeonse", "jeonseN", "jeonseRatio"],
+                     "jeonse", "jeonseN", "jeonseRatio", "n12"],
         "items": items,
     })
     for gu, d in detail.items():

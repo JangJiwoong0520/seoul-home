@@ -1,0 +1,276 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>서울 집 찾기</title>
+<meta name="description" content="서울 아파트 실거래가 기반 개인 참고용 페이지">
+<meta name="robots" content="noindex,nofollow,noarchive">  <!-- 개인 참고용: 검색엔진 노출 안 함 -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#f2f4f7;--panel:#ffffff;--bd:#dfe3ea;--bd2:#eceff3;
+  --tx:#111a2b;--sub:#5a6577;--mute:#8b94a3;--grid:#edf0f4;
+  --hd:#0d1b33;--hd2:#13264a;--hdtx:#ffffff;--hdsub:#9fb0cf;--acc:#3d5a99;
+  --up:#d42f2f;--dn:#1e64d0;--flat:#8b94a3;
+  --s-trade:#257de0;--s-jeonse:#00b894;
+  --tip:#0d1b33;--tiptx:#fff;--warn-bg:#fff4e0;--warn-tx:#8a5300;--btn-on:#0d1b33;--btn-ontx:#fff;
+  --chip:#f2f4f7;--new:#e8590c;
+}
+@media (prefers-color-scheme:dark){
+  :root:where(:not([data-theme="light"])){
+    color-scheme:dark;
+    --bg:#0b0f16;--panel:#121924;--bd:#222c3b;--bd2:#1a2230;
+    --tx:#e6ebf2;--sub:#9aa6b8;--mute:#7a869a;--grid:#222c3d;
+    --hd:#0e1522;--hd2:#141e30;--hdtx:#e6ebf2;--hdsub:#7d8da6;--acc:#38bdf8;
+    --up:#ff6b63;--dn:#5b9dff;--flat:#6c788b;
+    --s-trade:#338ced;--s-jeonse:#00a888;
+    --tip:#24324a;--tiptx:#e6ebf2;--warn-bg:#2b2213;--warn-tx:#f3c375;--btn-on:#e6ebf2;--btn-ontx:#0b0f16;
+    --chip:#1a2230;--new:#ff8a4c;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0b0f16;--panel:#121924;--bd:#222c3b;--bd2:#1a2230;
+  --tx:#e6ebf2;--sub:#9aa6b8;--mute:#7a869a;--grid:#222c3d;
+  --hd:#0e1522;--hd2:#141e30;--hdtx:#e6ebf2;--hdsub:#7d8da6;--acc:#38bdf8;
+  --up:#ff6b63;--dn:#5b9dff;--flat:#6c788b;
+  --s-trade:#338ced;--s-jeonse:#00a888;
+  --tip:#24324a;--tiptx:#e6ebf2;--warn-bg:#2b2213;--warn-tx:#f3c375;--btn-on:#e6ebf2;--btn-ontx:#0b0f16;
+  --chip:#1a2230;--new:#ff8a4c;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--tx);font-family:Pretendard,'Malgun Gothic','Apple SD Gothic Neo',system-ui,sans-serif;font-size:14px;line-height:1.45;-webkit-font-smoothing:antialiased;font-feature-settings:'tnum'}
+a{color:inherit}
+button,input,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+.wrap{max-width:960px;margin:0 auto;padding:0 16px}
+
+/* 헤더 */
+.hd{background:var(--hd);color:var(--hdtx)}
+.hd .wrap{display:flex;align-items:center;gap:10px;min-height:50px}
+.hd h1{font-size:16px;font-weight:700;margin:0;white-space:nowrap}
+.hd .upd{color:var(--hdsub);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hd .rt{margin-left:auto}
+.thm{background:none;border:1px solid rgba(255,255,255,.22);color:var(--hdtx);font-size:12px;padding:5px 9px;border-radius:6px;cursor:pointer}
+
+/* 메뉴 */
+.nav{position:sticky;top:0;z-index:1000;background:var(--panel);border-bottom:1px solid var(--bd)}
+.nav .wrap{display:flex;overflow-x:auto;scrollbar-width:none}
+.nav .wrap::-webkit-scrollbar{display:none}
+.nav .tab{background:none;border:0;border-bottom:2px solid transparent;color:var(--sub);font-size:14px;font-weight:600;padding:13px 2px 11px;margin-right:22px;white-space:nowrap;cursor:pointer}
+.nav .tab.on{color:var(--tx);border-bottom-color:var(--acc)}
+
+main{padding:14px 0 10px;min-height:60vh}
+.view h2{margin:2px 0 10px;font-size:20px;font-weight:800;letter-spacing:-.4px}
+.note{color:var(--sub);font-size:12.5px}
+.mute{color:var(--mute)}
+.up{color:var(--up)}.dn{color:var(--dn)}.flat{color:var(--flat)}
+.card{background:var(--panel);border:1px solid var(--bd);border-radius:10px;min-width:0;margin-bottom:12px}
+.card .ch{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px 6px;flex-wrap:wrap}
+.card h3{margin:0;font-size:15px;font-weight:700}
+.msg{padding:28px 16px;text-align:center;color:var(--mute);font-size:13px}
+.warn{background:var(--warn-bg);color:var(--warn-tx);font-size:12.5px;padding:8px 12px;border-radius:8px;margin-bottom:10px}
+
+/* 필터 */
+.filters{padding:12px 14px}
+.fl{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin-bottom:10px}
+.fl:last-child{margin-bottom:0}
+.fl>label.k{width:44px;flex:0 0 44px;font-size:12.5px;color:var(--sub);font-weight:600}
+.fl input[type=search],.fl input.num,.fl select{background:var(--bg);border:1px solid var(--bd);border-radius:7px;padding:7px 9px;font-size:16px;min-width:0}
+.fl input[type=search]{flex:1;width:100%}
+.fl input.num{width:72px;text-align:right}
+.fl select{font-size:14px;padding:7px 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
+.chip{background:var(--chip);border:1px solid var(--bd);border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;color:var(--sub);cursor:pointer;white-space:nowrap}
+.chip.on{background:var(--btn-on);border-color:var(--btn-on);color:var(--btn-ontx)}
+.mini{background:var(--bg);border:1px solid var(--bd);border-radius:7px;padding:6px 9px;font-size:12.5px;font-weight:600;color:var(--acc);cursor:pointer;white-space:nowrap}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--sub);cursor:pointer}
+.chk input{width:17px;height:17px;margin:0}
+.gus{padding:2px 0 8px 52px}
+@media (max-width:420px){.gus{padding-left:0}}
+
+/* 결과 목록 */
+.rhead{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:4px 2px 8px}
+.rhead b{font-size:15px}
+.list{background:var(--panel);border:1px solid var(--bd);border-radius:10px;overflow:hidden}
+.row{display:flex;align-items:stretch;border-top:1px solid var(--bd2);content-visibility:auto;contain-intrinsic-size:auto 74px}
+.row:first-child{border-top:0}
+.star{flex:0 0 40px;background:none;border:0;font-size:19px;line-height:1;color:var(--mute);cursor:pointer;padding:0}
+.star.on{color:#f2b01e}
+.rm{flex:1;min-width:0;background:none;border:0;text-align:left;padding:10px 14px 10px 0;cursor:pointer}
+.r1,.r2{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.r1 .nm{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.r1 .pr{font-size:16px;font-weight:800;white-space:nowrap}
+.r1 .pr small{font-size:11px;font-weight:600;color:var(--mute);margin-right:3px}
+.r2{font-size:12.5px;color:var(--sub);margin-top:2px}
+.r2 .l{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.r2 .d{white-space:nowrap;font-weight:700}
+.r3{font-size:12px;color:var(--mute);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge{display:inline-block;font-size:10.5px;font-weight:700;color:#fff;background:var(--new);border-radius:4px;padding:1px 5px;margin-left:5px;vertical-align:2px}
+.more{display:block;width:100%;margin:10px 0 0;background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:11px;font-weight:700;color:var(--acc);cursor:pointer}
+
+/* 단지 상세 */
+.dtop{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.back{background:none;border:0;color:var(--acc);font-weight:700;font-size:14px;padding:6px 0;cursor:pointer}
+.dtop .star{flex:none;font-size:24px;padding:4px 8px}
+.dsub{color:var(--sub);font-size:13px;margin:-6px 0 10px}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 12px}
+@media (min-width:700px){.tiles{grid-template-columns:repeat(4,1fr)}}
+.tile{background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;min-width:0}
+.tile .l{font-size:11.5px;color:var(--mute)}
+.tile .v{font-size:19px;font-weight:800;letter-spacing:-.3px;white-space:nowrap}
+.tile .s{font-size:11.5px;color:var(--sub);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg{display:flex;border:1px solid var(--bd);border-radius:7px;overflow:hidden;background:var(--panel)}
+.seg button{background:none;border:0;border-right:1px solid var(--bd);padding:6px 10px;font-size:12.5px;font-weight:600;color:var(--sub);cursor:pointer}
+.seg button:last-child{border-right:0}
+.seg button.on{background:var(--btn-on);color:var(--btn-ontx)}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;padding:2px 14px 0;font-size:12px;color:var(--sub)}
+.lg button{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:3px 0;font-size:12px;color:var(--sub);cursor:pointer}
+.lg button.off{opacity:.4;text-decoration:line-through}
+.lg i{display:inline-block;width:9px;height:9px;border-radius:50%}
+.lg i.ho{background:none!important;border:2px solid var(--s-trade);width:9px;height:9px}
+.cv{position:relative;height:230px;margin:4px 6px 8px;touch-action:pan-y;-webkit-user-select:none;user-select:none}
+.cv.sm{height:160px}
+.cv svg{display:block;width:100%;height:100%;overflow:visible}
+.ax{font-size:10.5px;fill:var(--mute)}
+.gl{stroke:var(--grid);stroke-width:1}
+.tip{position:absolute;pointer-events:none;background:var(--tip);color:var(--tiptx);font-size:12px;padding:6px 9px;border-radius:7px;white-space:nowrap;box-shadow:0 4px 14px rgba(0,0,0,.18);z-index:5;display:none;line-height:1.4}
+.tip .d{opacity:.75}
+table.tb{width:100%;border-collapse:collapse;font-size:13px}
+.tb th{font-size:11.5px;color:var(--mute);font-weight:600;text-align:left;padding:8px 12px;border-bottom:1px solid var(--bd)}
+.tb td{padding:8px 12px;border-bottom:1px solid var(--bd2);white-space:nowrap}
+.tb tr:last-child td{border-bottom:0}
+.tb .n{text-align:right}
+.short{color:var(--warn-tx)}
+.tb tr.cx td{color:var(--mute);text-decoration:line-through}
+.tb tr.cx td.tag{text-decoration:none}
+.tag{font-size:11px;color:var(--mute)}
+.tb tr.clk{cursor:pointer}
+.tb tr.sel td{background:var(--bg)}
+.tbw{overflow-x:auto}
+
+/* 지도 */
+.ggrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:8px}
+.gcell{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:58px;border:0;border-radius:7px;padding:4px 1px;font-size:10.5px;line-height:1.2;text-align:center;cursor:pointer;letter-spacing:-.4px;min-width:0}
+.gcell b{font-size:12px}
+.gcell small{font-size:10px;opacity:.85}
+.gcell.sel{outline:2px solid var(--tx);outline-offset:1px}
+@media (min-width:600px){.gcell{min-height:72px;font-size:12px}.gcell b{font-size:14px}}
+.ramp{display:flex;align-items:center;flex-wrap:wrap;gap:4px 6px;font-size:11.5px;color:var(--sub);margin:8px 2px;white-space:nowrap}
+.ramp span.sw{display:inline-block;width:22px;height:10px;border-radius:2px}
+
+/* 계산기 */
+.cg{padding:6px 14px 12px}
+.cg h4{margin:10px 0 6px;font-size:13px;color:var(--acc)}
+.cf{display:grid;grid-template-columns:minmax(0,1fr) 108px 34px;align-items:center;gap:6px;margin:5px 0}
+.cf label{font-size:13px;color:var(--sub)}
+.cf input{width:100%;text-align:right;background:var(--bg);border:1px solid var(--bd);border-radius:7px;padding:7px 9px;font-size:16px}
+.cf .u{font-size:12px;color:var(--mute)}
+.res{padding:12px 14px}
+.res .big{font-size:26px;font-weight:800;letter-spacing:-.5px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:5px 0;border-bottom:1px solid var(--bd2);font-size:13px}
+.kv:last-child{border-bottom:0}
+.kv span{color:var(--sub)}
+.kv b{white-space:nowrap}
+.src{font-size:11.5px;color:var(--mute);padding:0 14px 12px;line-height:1.6}
+.btns{display:flex;flex-wrap:wrap;gap:8px;padding:0 14px 14px}
+.btn{background:var(--btn-on);color:var(--btn-ontx);border:0;border-radius:8px;padding:9px 14px;font-weight:700;cursor:pointer}
+.btn.ghost{background:var(--bg);color:var(--acc);border:1px solid var(--bd)}
+
+footer{margin:20px 0 0;padding:18px 0 40px;border-top:1px solid var(--bd);color:var(--sub);font-size:12px;line-height:1.7}
+footer .disc{margin-top:8px;color:var(--tx);font-weight:600}
+footer ul{margin:4px 0;padding-left:18px}
+</style>
+</head>
+<body>
+<header class="hd"><div class="wrap">
+  <h1>서울 집 찾기</h1><span class="upd" id="upd"></span>
+  <div class="rt"><button class="thm" id="thm" type="button">◐ 테마</button></div>
+</div></header>
+
+<nav class="nav"><div class="wrap" id="nav">
+  <button class="tab" data-v="find" type="button">찾기</button>
+  <button class="tab" data-v="map" type="button">지도</button>
+  <button class="tab" data-v="fav" type="button">즐겨찾기</button>
+  <button class="tab" data-v="calc" type="button">예산 계산기</button>
+  <button class="tab" data-v="trend" type="button">구별 추세</button>
+</div></nav>
+
+<main class="wrap">
+  <!-- 찾기 -->
+  <section class="view" id="v-find" hidden>
+    <div class="card filters">
+      <div class="fl"><input type="search" id="q" placeholder="단지명·동 검색" autocomplete="off"></div>
+      <div class="fl"><label class="k">가격</label>
+        <input class="num" id="pmin" inputmode="decimal" placeholder="최소"><span class="mute">~</span>
+        <input class="num" id="pmax" inputmode="decimal" placeholder="최대"><span class="mute">억</span>
+        <button class="mini" id="pbud" type="button">내 예산</button></div>
+      <div class="fl"><label class="k">면적</label><div class="chips" id="areas"></div></div>
+      <div class="fl"><label class="k">준공</label>
+        <select id="built"><option value="0">전체</option><option value="2020">2020년 이후</option><option value="2015">2015년 이후</option><option value="2010">2010년 이후</option><option value="2000">2000년 이후</option><option value="1990">1990년 이후</option></select></div>
+      <div class="fl"><label class="k">세대</label>
+        <select id="hh"><option value="0">전체</option><option value="300">300세대 이상</option><option value="500">500세대 이상</option><option value="1000">1,000세대 이상</option><option value="2000">2,000세대 이상</option></select></div>
+      <div class="fl"><label class="k">구</label><button class="mini" id="gubtn" type="button">전체 ▾</button></div>
+      <div class="chips gus" id="gus" hidden></div>
+      <div class="fl"><label class="k">정렬</label>
+        <select id="sort"><option value="base">기준가 낮은 순</option><option value="-base">기준가 높은 순</option><option value="ppy">평당가 낮은 순</option><option value="recent">최근 거래 순</option><option value="drop">전고점 대비 많이 내린 순</option><option value="n12">거래 많은 순</option></select></div>
+      <div class="fl"><label class="chk"><input type="checkbox" id="active"> 최근 1년 거래 3건 이상만</label></div>
+    </div>
+    <div class="rhead"><b id="rcount"></b><span class="note">기준가 = 최근 6개월 거래 중간값(없으면 1년 내 마지막 거래)</span></div>
+    <div class="list" id="list"><div class="msg">불러오는 중…</div></div>
+    <button class="more" id="more" type="button" hidden>더 보기</button>
+  </section>
+
+  <!-- 지도 -->
+  <section class="view" id="v-map" hidden>
+    <h2>구별 지도</h2>
+    <p class="note" style="margin-top:-6px">서울 모양대로 배치한 구 지도입니다. 칸 안 숫자: 최근 3개월 평당가 중간값 · 찾기 조건에 맞는 단지 수. 구를 누르면 그 구의 단지 목록으로 갑니다.</p>
+    <div class="ggrid" id="ggrid"></div>
+    <div class="ramp" id="ramp"></div>
+    <p class="note">단지별 위치를 실제 지도에 찍는 기능은 주소→좌표 변환 키(VWorld)를 등록한 뒤 추가합니다.</p>
+  </section>
+
+  <!-- 즐겨찾기 -->
+  <section class="view" id="v-fav" hidden>
+    <h2>즐겨찾기</h2>
+    <div class="list" id="favlist"></div>
+    <p class="note">☆를 누르면 추가됩니다. 마지막으로 본 뒤 새 거래가 신고되면 <span class="badge">새 거래</span> 표시가 붙습니다. 이 목록은 이 기기 브라우저에만 저장됩니다.</p>
+  </section>
+
+  <!-- 예산 계산기 -->
+  <section class="view" id="v-calc" hidden>
+    <h2>예산 계산기</h2>
+    <div class="warn">입력값은 <b>이 기기 브라우저에만</b> 저장되고, 어디에도 전송되지 않습니다. 대출 규제(LTV·DSR·한도)는 자주 바뀌니 은행·금융위원회 발표로 확인한 값을 넣어 주세요.</div>
+    <div class="card"><div class="cg" id="calcform"></div></div>
+    <div class="card" id="calcres"></div>
+    <div class="card"><div class="ch"><h3>가격 직접 넣어 보기</h3></div>
+      <div class="cg"><div class="cf"><label for="c_chk">확인할 매매가</label><input id="c_chk" inputmode="decimal"><span class="u">억</span></div></div>
+      <div id="chkres"></div></div>
+    <div class="card"><div class="ch"><h3>내 데이터 백업</h3></div>
+      <p class="src" style="padding-top:4px">즐겨찾기·필터·계산기 입력값을 파일로 내보내고, 다른 기기에서 가져올 수 있습니다.</p>
+      <div class="btns"><button class="btn ghost" id="bkexp" type="button">내보내기</button><button class="btn ghost" id="bkcopy" type="button">복사하기</button><button class="btn ghost" id="bkimp" type="button">가져오기</button><input type="file" id="bkfile" accept="application/json,.json" hidden></div>
+      <div class="src" id="bkmsg"></div></div>
+  </section>
+
+  <!-- 구별 추세 -->
+  <section class="view" id="v-trend" hidden>
+    <h2>구별 추세</h2>
+    <div class="card"><div class="ch"><h3 id="tgname">평당가 중간값</h3><select id="tgsel" class="seg" style="padding:6px 8px"></select></div>
+      <div class="lg"><span>월별 평당가 중간값(만원/3.3㎡, 해제 제외). 최근 1~2개월은 신고가 진행 중이라 바뀔 수 있습니다.</span></div>
+      <div class="cv" id="tchart"></div></div>
+    <div class="card"><div class="ch"><h3>월별 거래량</h3></div><div class="cv sm" id="tbars"></div></div>
+    <div class="card"><div class="ch"><h3>25개 구 비교</h3><span class="note">최근 3개월(이번 달 제외)</span></div>
+      <div class="tbw"><table class="tb" id="gutable"></table></div></div>
+  </section>
+
+  <!-- 단지 상세 -->
+  <section class="view" id="v-apt" hidden></section>
+</main>
+
+<footer><div class="wrap" id="foot"></div></footer>
+<script src="app.js"></script>
+</body>
+</html>

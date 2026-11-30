@@ -1,0 +1,53 @@
+name: pages (페이지 배포)
+
+on:
+  push:
+    branches: [main]
+    paths: ["docs/*.html", "docs/*.js", "scripts/build_summary.py", "config.yaml", ".github/workflows/pages.yml"]
+  workflow_run:                # 매일 수집이 끝나면 새 데이터로 다시 배포
+    workflows: ["collect (실거래가 수집)"]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main            # 수집 워크플로가 방금 커밋한 최신 데이터
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: 요약 파일 만들기
+        run: python scripts/build_summary.py
+      - name: 배포할 파일 모으기(원본 trade/rent/kapt 는 제외)
+        run: |
+          mkdir -p _site/data
+          cp docs/index.html docs/app.js _site/
+          cp docs/data/complexes.json docs/data/gu_stats.json docs/data/meta_deals.json _site/data/
+          cp -r docs/data/detail _site/data/
+          du -sh _site
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
