@@ -11,3 +11,7 @@ __pycache__/
 *.log
 exports/
 .DS_Store
+# 요약 파일은 배포 때마다 새로 만든다(저장소 용량 관리)
+docs/data/complexes.json
+docs/data/gu_stats.json
+docs/data/detail/

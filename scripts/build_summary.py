@@ -1,0 +1,196 @@
+"""수집한 원본(docs/data/trade, rent, kapt)으로 페이지용 요약 파일을 만든다.
+
+만드는 파일
+- docs/data/complexes.json : 단지 목록 + 면적별 요약(최근 거래, 추정 시세, 전고점, 전세, 전세가율)
+- docs/data/detail/{구}.json : 단지별 거래 내역(차트·목록용, 구를 열 때만 받음)
+- docs/data/gu_stats.json  : 구별 월간 거래량·평당가 중간값
+
+규칙
+- 해제된 거래는 통계에서 뺀다(상세 목록에는 표시용으로 남김).
+- 추정 시세 = 같은 단지·면적의 최근 6개월 거래(해제·직거래 제외) 중간값. 2건 미만이면 비움.
+- 면적은 전용면적 소수점 버림(예: 84.97 → 84)으로 묶는다.
+"""
+import glob
+import json
+import re
+import statistics
+from collections import defaultdict
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from common import ROOT, load_config, write_json
+
+KST = timezone(timedelta(hours=9))
+DATA = ROOT / "docs" / "data"
+PYEONG = 3.305785
+EST_MONTHS = 6
+
+
+def ym_add(ym: int, delta: int) -> int:
+    y, m = divmod(ym, 100)
+    t = y * 12 + (m - 1) + delta
+    return (t // 12) * 100 + t % 12 + 1
+
+
+def norm_jibun(j: str) -> str:
+    j = (j or "").strip().replace(" ", "")
+    m = re.match(r"^(산)?0*(\d+)(?:-0*(\d+))?$", j)
+    if not m:
+        return j
+    s = (m.group(1) or "") + m.group(2)
+    if m.group(3) and m.group(3) != "0":
+        s += "-" + m.group(3)
+    return s
+
+
+def norm_name(n: str) -> str:
+    return re.sub(r"[\s()\-·.,]|아파트|apt", "", (n or "").lower())
+
+
+def load_months(kind: str):
+    for f in sorted(glob.glob(str(DATA / kind / "*" / "*.json"))):
+        yield json.loads(Path(f).read_text(encoding="utf-8"))
+
+
+def kapt_index():
+    path = DATA / "kapt" / "seoul.json"
+    if not path.exists():
+        return {}, {}
+    items = json.loads(path.read_text(encoding="utf-8"))["items"]
+    by_jibun, by_name = {}, {}
+    for code, v in items.items():
+        addr = (v.get("addr") or "").split()
+        umd = v.get("umd") or ""
+        jibun = ""
+        if umd in addr:
+            i = addr.index(umd)
+            if i + 1 < len(addr):
+                jibun = norm_jibun(addr[i + 1])
+        if jibun:
+            by_jibun.setdefault((v.get("gu"), umd, jibun), (code, v))
+        by_name.setdefault((v.get("gu"), umd, norm_name(v.get("name"))), (code, v))
+    return by_jibun, by_name
+
+
+def main():
+    cfg = load_config()
+    gu_names = cfg["region"]["gu"]
+    now = datetime.now(KST)
+    cur_ym = now.year * 100 + now.month
+    est_from = ym_add(cur_ym, -(EST_MONTHS - 1))
+
+    apts = {}                      # aptSeq -> [name, umd, jibun, buildYear, road]
+    apt_ym = {}                    # aptSeq -> 마지막으로 본 달(최신 정보 우선)
+    trades = defaultdict(list)     # aptSeq -> [ymd, area, price, floor, cancelled, direct]
+    rents = defaultdict(list)      # aptSeq -> [ymd, area, deposit, monthly]
+    gu_month = defaultdict(lambda: defaultdict(list))  # gu -> ym -> [평당가]
+    sources = {}
+
+    for d in load_months("trade"):
+        sources["trade"] = d["source"]
+        ym = int(d["ym"])
+        for seq, a in d["apts"].items():
+            if ym >= apt_ym.get(seq, 0):
+                apts[seq], apt_ym[seq] = a, ym
+        for r in d["rows"]:
+            seq, day, price, area, floor, cancel, direct = r[:7]
+            if not price or not area:
+                continue
+            ymd = ym * 100 + (day or 1)
+            cancelled = 1 if cancel else 0
+            trades[seq].append([ymd, area, price, floor, cancelled, direct])
+            if not cancelled:
+                gu_month[d["region"]][ym].append(price / area * PYEONG)
+
+    for d in load_months("rent"):
+        sources["rent"] = d["source"]
+        ym = int(d["ym"])
+        for seq, a in d["apts"].items():
+            if seq not in apts:
+                apts[seq], apt_ym[seq] = a, ym
+        for r in d["rows"]:
+            seq, day, deposit, monthly, area = r[:5]
+            if deposit is None or not area:
+                continue
+            rents[seq].append([ym * 100 + (day or 1), area, deposit, monthly or 0])
+
+    by_jibun, by_name = kapt_index()
+    matched = 0
+    items = []
+    detail = defaultdict(dict)
+    for seq, (name, umd, jibun, build_year, road) in apts.items():
+        gu = seq.split("-")[0]
+        k = by_jibun.get((gu, umd, norm_jibun(jibun))) or by_name.get((gu, umd, norm_name(name)))
+        kinfo = k[1] if k else {}
+        if k:
+            matched += 1
+
+        ts = sorted(trades.get(seq, []))
+        rs = sorted(rents.get(seq, []))
+        buckets = defaultdict(lambda: {"t": [], "r": []})
+        for t in ts:
+            buckets[int(t[1])]["t"].append(t)
+        for r in rs:
+            buckets[int(r[1])]["r"].append(r)
+
+        areas = []
+        for area, b in sorted(buckets.items()):
+            valid = [t for t in b["t"] if not t[4]]
+            last = valid[-1] if valid else None
+            recent = [t[2] for t in valid if t[0] // 100 >= est_from and not t[5]]
+            est = round(statistics.median(recent)) if len(recent) >= 2 else None
+            high = max(valid, key=lambda t: t[2]) if valid else None
+            jeonse = [r[2] for r in b["r"] if r[3] == 0 and r[0] // 100 >= est_from]
+            jeonse_med = round(statistics.median(jeonse)) if jeonse else None
+            base = est or (last[2] if last else None)
+            ratio = round(jeonse_med / base * 100) if (jeonse_med and base) else None
+            areas.append([
+                area, len(valid),
+                last[0] if last else None, last[2] if last else None,
+                est,
+                high[2] if high else None, high[0] if high else None,
+                jeonse_med, len(jeonse), ratio,
+            ])
+        last_ymd = max((t[0] for t in ts if not t[4]), default=None)
+        items.append([
+            seq, name, gu, umd, build_year,
+            kinfo.get("households"), kinfo.get("dongs"), kinfo.get("topFloor"),
+            road, last_ymd, areas,
+        ])
+        detail[gu][seq] = {
+            "t": [[t[0], t[1], t[2], t[3], t[4], t[5]] for t in ts],
+            "r": [[r[0], r[1], r[2], r[3]] for r in rs],
+        }
+
+    updated = now.isoformat(timespec="seconds")
+    write_json(DATA / "complexes.json", {
+        "updated_at": updated,
+        "sources": list(sources.values()) + (["국토교통부 공동주택 단지 정보(K-apt)"] if by_jibun else []),
+        "note": "가격 단위 만원. 해제 거래 제외. 추정시세=최근 6개월 거래(직거래 제외) 중간값.",
+        "cols": ["aptSeq", "name", "gu", "umd", "buildYear", "households", "dongs", "topFloor",
+                 "road", "lastDeal", "areas"],
+        "areaCols": ["area", "deals", "lastDate", "lastPrice", "est", "high", "highDate",
+                     "jeonse", "jeonseN", "jeonseRatio"],
+        "items": items,
+    })
+    for gu, d in detail.items():
+        write_json(DATA / "detail" / f"{gu}.json", {
+            "updated_at": updated,
+            "tCols": ["ymd", "area", "price", "floor", "cancelled", "direct"],
+            "rCols": ["ymd", "area", "deposit", "monthly"],
+            "apts": d,
+        })
+    stats = {}
+    for gu, months in gu_month.items():
+        stats[gu] = {"name": gu_names.get(gu, gu),
+                     "months": [[ym, len(v), round(statistics.median(v))] for ym, v in sorted(months.items())]}
+    write_json(DATA / "gu_stats.json", {
+        "updated_at": updated,
+        "note": "월별 [계약년월, 거래건수, 평당가 중간값(만원/3.3㎡)], 해제 제외",
+        "gu": stats,
+    })
+    print(f"단지 {len(items)}곳, K-apt 연결 {matched}곳, 구별 상세 {len(detail)}개")
+
+
+if __name__ == "__main__":
+    main()

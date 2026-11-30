@@ -25,6 +25,12 @@ jobs:
         env:
           DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
         run: python scripts/collect_deals.py
+      - name: 단지 정보(K-apt) 수집
+        if: always()
+        continue-on-error: true
+        env:
+          DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
+        run: python scripts/collect_kapt.py
       - name: 변경분 커밋
         if: always()
         run: |
@@ -35,3 +41,6 @@ jobs:
           git commit -m "데이터 갱신 $(TZ=Asia/Seoul date +%Y-%m-%d)"
           git pull --rebase -q
           git push
+      - name: 요약 파일 만들기(확인용, 커밋 안 함)
+        if: always()
+        run: python scripts/build_summary.py
