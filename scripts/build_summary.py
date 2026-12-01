@@ -140,6 +140,9 @@ def main():
             rents[seq].append([ym * 100 + (day or 1), area, deposit, monthly or 0])
 
     idx = kapt_index()
+    geo_path = DATA / "geo.json"   # 한국 PC에서 VWorld 로 한 번 변환해 올린 좌표(aptSeq -> [위도, 경도, 방법])
+    geo = json.loads(geo_path.read_text(encoding="utf-8-sig"))["items"] if geo_path.exists() else {}
+    todo = []
     matched = 0
     items = []
     detail = defaultdict(dict)
@@ -182,7 +185,13 @@ def main():
             seq, name, gu, umd, build_year,
             kinfo.get("households") or None, kinfo.get("dongs") or None, kinfo.get("topFloor") or None,
             road, last_ymd, areas,
+            geo[seq][0] if seq in geo else None, geo[seq][1] if seq in geo else None,
         ])
+        if seq not in geo:
+            gname = gu_names.get(gu, "")
+            todo.append([seq,
+                         f"서울특별시 {gname} {umd} {jibun}" if (umd and jibun) else "",
+                         f"서울특별시 {gname} {road}" if road else ""])
         detail[gu][seq] = {
             "t": [[t[0], t[1], t[2], t[3], t[4], t[5]] for t in ts],
             "r": [[r[0], r[1], r[2], r[3]] for r in rs],
@@ -194,7 +203,7 @@ def main():
         "sources": list(sources.values()) + (["국토교통부 공동주택 단지 정보(K-apt)"] if idx[0] else []),
         "note": "가격 단위 만원. 해제 거래 제외. 추정시세=최근 6개월 거래(직거래 제외) 중간값.",
         "cols": ["aptSeq", "name", "gu", "umd", "buildYear", "households", "dongs", "topFloor",
-                 "road", "lastDeal", "areas"],
+                 "road", "lastDeal", "areas", "lat", "lng"],
         "areaCols": ["area", "deals", "lastDate", "lastPrice", "est", "high", "highDate",
                      "jeonse", "jeonseN", "jeonseRatio", "n12"],
         "items": items,
@@ -215,7 +224,13 @@ def main():
         "note": "월별 [계약년월, 거래건수, 평당가 중간값(만원/3.3㎡)], 해제 제외",
         "gu": stats,
     })
-    print(f"단지 {len(items)}곳, K-apt 연결 {matched}곳, 구별 상세 {len(detail)}개")
+    # 좌표가 아직 없는 단지 목록(노트북에서 VWorld 변환 스크립트가 읽음). 공개 정보(주소)만 담는다.
+    write_json(DATA / "geo_todo.json", {
+        "updated_at": updated,
+        "note": "[aptSeq, 지번주소, 도로명주소] - 좌표 변환이 필요한 단지",
+        "items": todo,
+    })
+    print(f"단지 {len(items)}곳, K-apt 연결 {matched}곳, 좌표 {len(items) - len(todo)}곳, 구별 상세 {len(detail)}개")
 
 
 if __name__ == "__main__":

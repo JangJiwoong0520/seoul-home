@@ -35,7 +35,7 @@ jobs:
         run: |
           mkdir -p _site/data
           cp docs/index.html docs/app.js _site/
-          cp docs/data/complexes.json docs/data/gu_stats.json docs/data/meta_deals.json _site/data/
+          cp docs/data/complexes.json docs/data/gu_stats.json docs/data/meta_deals.json docs/data/geo_todo.json _site/data/
           cp -r docs/data/detail _site/data/
           du -sh _site
       - uses: actions/upload-pages-artifact@v3
