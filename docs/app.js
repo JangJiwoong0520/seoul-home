@@ -60,7 +60,7 @@ function loadDetail(gu) { return DETAIL[gu] || (DETAIL[gu] = getJSON("detail/" +
 
 function prepare(cx) {
   C = cx.items.map(r => {
-    const c = {seq: r[0], name: r[1], gu: r[2], umd: r[3] || "", by: r[4], hh: r[5], dongs: r[6], top: r[7], road: r[8], last: r[9]};
+    const c = {seq: r[0], name: r[1], gu: r[2], umd: r[3] || "", by: r[4], hh: r[5], dongs: r[6], top: r[7], road: r[8], last: r[9], lat: r[11], lng: r[12]};
     c.nameN = (c.name || "").replace(/\s/g, "").toLowerCase();
     c.areas = r[10].map(a => {
       const o = {a: a[0], n: a[1], ld: a[2], lp: a[3], est: a[4], hi: a[5], hd: a[6], js: a[7], jn: a[8], jr: a[9], n12: a[10] || 0};
@@ -111,6 +111,7 @@ function route() {
 }
 let navFromApp = false;
 function go(h) { navFromApp = true; location.hash = h; }
+document.addEventListener("click", e => { if (e.target.closest('a[href^="#"]')) navFromApp = true; });
 $("#nav").addEventListener("click", e => { const t = e.target.closest(".tab"); if (t) go("#" + t.dataset.v); });
 addEventListener("hashchange", route);
 
@@ -434,7 +435,75 @@ const GRID = {"11320":[0,4],"11350":[0,5],"11305":[0,3],
   "11500":[2,0],"11440":[2,1],"11410":[2,2],"11140":[2,3],"11200":[2,4],"11215":[2,5],"11740":[2,6],
   "11470":[3,0],"11560":[3,1],"11590":[3,2],"11170":[3,3],"11680":[3,4],"11710":[3,5],
   "11530":[4,0],"11545":[4,1],"11620":[4,2],"11650":[4,3]};
+// ── 지도: 단지(실제 지도, Leaflet은 지도 탭을 처음 열 때만 불러옴) / 구별 요약(격자) ──
+let MAPMODE = S.get("mapMode", "apt"), MAP = null, MLAYER = null, MSIG = "";
+const PY_BREAKS = [3000, 4000, 5000, 6000, 7500, 9000];   // 평당가(만원) 구간 → RAMP 7단계
+function pyStep(v) { let i = 0; while (i < PY_BREAKS.length && v >= PY_BREAKS[i]) i++; return i; }
 function renderMap() {
+  const hasGeo = C.some(c => c.lat);
+  const mode = hasGeo ? MAPMODE : "gu";
+  $("#mapmode").hidden = !hasGeo;
+  document.querySelectorAll("#mapmode button").forEach(b => b.classList.toggle("on", b.dataset.m === mode));
+  if (!$("#mapmode").dataset.bound) {
+    $("#mapmode").onclick = e => { const b = e.target.closest("button"); if (!b) return; MAPMODE = b.dataset.m; S.set("mapMode", MAPMODE); renderMap(); };
+    $("#mapmode").dataset.bound = 1;
+  }
+  $("#mapapt").hidden = mode !== "apt"; $("#mapgu").hidden = mode !== "gu";
+  if (mode === "gu") renderGuGrid(); else renderAptMap();
+}
+function loadLeaflet() {
+  if (window.L) return Promise.resolve();
+  return new Promise((ok, ng) => {
+    const css = document.createElement("link"); css.rel = "stylesheet"; css.crossOrigin = "anonymous";
+    css.href = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css";
+    css.integrity = "sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H";
+    document.head.appendChild(css);
+    const sc = document.createElement("script"); sc.crossOrigin = "anonymous";
+    sc.src = "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js";
+    sc.integrity = "sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH";
+    sc.onload = ok; sc.onerror = ng; document.head.appendChild(sc);
+  });
+}
+async function renderAptMap() {
+  try { await loadLeaflet(); } catch (e) { $("#map").innerHTML = `<div class="msg">지도를 불러오지 못했습니다. 잠시 후 다시 열어 주세요.</div>`; return; }
+  if (VIEW !== "map") return;
+  const first = !MAP;
+  if (first) {
+    MAP = L.map("map", {zoomControl: true, scrollWheelZoom: false, preferCanvas: true, renderer: L.canvas({tolerance: 8}), zoomSnap: 0.5});
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(MAP);
+    MAP.setView([37.5565, 126.988], 11);
+  } else MAP.invalidateSize();
+  const sig = JSON.stringify(F);
+  if (sig === MSIG && MLAYER) return;
+  MSIG = sig;
+  // 단지별로 조건에 맞는 면적 모으기
+  const by = new Map();
+  for (const [c, a] of matchRows()) { if (!by.has(c.seq)) by.set(c.seq, {c, as: []}); by.get(c.seq).as.push(a); }
+  let noGeo = 0;
+  const ms = [];
+  for (const {c, as} of by.values()) {
+    if (!c.lat) { noGeo++; continue; }
+    const pys = as.map(a => a.ppy).filter(Boolean);
+    const py = pys.length ? Math.min(...pys) : null;
+    const col = py ? RAMP[pyStep(py)] : "#9aa3af";
+    ms.push(L.circleMarker([c.lat, c.lng], {radius: 7, color: "#0d1b33", weight: 1, opacity: .55, fillColor: col, fillOpacity: .9})
+      .bindPopup(() => mapPopup(c, as), {maxWidth: 260, autoPanPadding: [20, 20]}));
+  }
+  if (MLAYER) MLAYER.remove();
+  MLAYER = L.featureGroup(ms).addTo(MAP);
+  $("#mapnote").textContent = `조건에 맞는 단지 ${ms.length.toLocaleString("ko-KR")}곳` + (noGeo ? ` (위치 정보가 없는 ${noGeo}곳은 목록에서만 보임)` : "") + " · 점 색 = 평당가";
+  if (first && ms.length) MAP.fitBounds(MLAYER.getBounds(), {padding: [20, 20], maxZoom: 14});
+  const lab = ["~3천", "3~4천", "4~5천", "5~6천", "6~7.5천", "7.5~9천", "9천~"];
+  $("#mramp").innerHTML = `<span>평당가(만원)</span>` + RAMP.map((c, i) => `<span><span class="sw" style="background:${c}"></span> ${lab[i]}</span>`).join("") + `<span><span class="sw" style="background:#9aa3af"></span> 최근 거래 없음</span>`;
+}
+function mapPopup(c, as) {
+  const meta = [GU[c.gu].replace(/구$/, "") + " " + c.umd, c.by ? c.by + "년" : "", c.hh ? c.hh.toLocaleString("ko-KR") + "세대" : ""].filter(Boolean).join(" · ");
+  const best = [...as].sort((x, y) => y.n12 - x.n12)[0];
+  return `<b>${esc(c.name)}</b><br><span class="mute">${esc(meta)}</span>` +
+    as.map(a => `<div class="pop-a"><span>${a.a}㎡</span><span>${a.base ? (a.baseIsEst ? "추정 " : "최근 ") + fmtE(a.base) : "거래 없음"}${a.drop != null ? ` <span class="${ud(a.drop)}">${pct(a.drop, 0)}</span>` : ""}</span></div>`).join("") +
+    `<a class="go" href="#apt/${encodeURIComponent(c.seq)}/${best ? best.a : ""}">상세 보기 →</a>`;
+}
+function renderGuGrid() {
   const counts = {}, seen = new Set();
   matchRows({ignoreGu: true}).forEach(([c]) => { if (!seen.has(c.seq)) { seen.add(c.seq); counts[c.gu] = (counts[c.gu] || 0) + 1; } });
   const vals = Object.keys(GU).map(g => [g, guRecent(g).py]).filter(x => x[1]).sort((a, b) => a[1] - b[1]);
