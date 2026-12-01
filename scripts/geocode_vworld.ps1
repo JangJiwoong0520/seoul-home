@@ -28,7 +28,12 @@ $sec = Read-Host "VWorld 인증키를 붙여넣고 Enter (화면에는 * 로 보
 $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($sec)
 $key = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
 [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+$key = $key.Trim()
 $keyEnc = [uri]::EscapeDataString($key)
+Write-Host ("입력한 키 길이: " + $key.Length + "자 (VWorld 키는 보통 36자)")
+# VWorld 키는 신청 때 적은 서비스 URL 에 묶여 있어, 웹페이지가 아닌 곳에서 부를 때는 domain 값을 함께 보낸다.
+$state = @{ dom = $false }
+$domEnc = [uri]::EscapeDataString("https://jangjiwoong0520.github.io")
 
 function Mask([string]$t) { if ($key) { $t = $t.Replace($key, "***").Replace($keyEnc, "***") }; return $t }
 
@@ -44,6 +49,7 @@ function Save {
 
 function Geo([string]$type, [string]$addr) {
   $u = "https://api.vworld.kr/req/address?service=address&request=getcoord&version=2.0&crs=epsg:4326&refine=true&simple=false&format=json&type=$type&address=" + [uri]::EscapeDataString($addr) + "&key=" + $keyEnc
+  if ($state.dom) { $u += "&domain=" + $domEnc }
   $r = Invoke-RestMethod -Uri $u -TimeoutSec 20
   if ($r -is [string]) { $r = $r | ConvertFrom-Json }
   $st = $r.response.status
@@ -53,6 +59,11 @@ function Geo([string]$type, [string]$addr) {
     return @([math]::Round($y, 6), [math]::Round($x, 6))
   }
   if ($st -eq "NOT_FOUND") { return $null }
+  if ($st -eq "ERROR" -and $r.response.error.code -eq "INVALID_KEY" -and -not $state.dom) {
+    Write-Host "키 확인 실패 → 서비스 URL(domain) 정보를 붙여 다시 시도합니다..." -ForegroundColor Cyan
+    $state.dom = $true
+    return Geo $type $addr
+  }
   $raw = ($r | ConvertTo-Json -Depth 6 -Compress)
   throw ("예상과 다른 응답: " + $raw.Substring(0, [math]::Min(400, $raw.Length)))
 }
