@@ -57,7 +57,7 @@ function Geo([string]$type, [string]$addr) {
   throw ("예상과 다른 응답: " + $raw.Substring(0, [math]::Min(400, $raw.Length)))
 }
 
-$n = 0; $ok = 0; $miss = 0; $t0 = Get-Date
+$n = 0; $ok = 0; $miss = 0; $t0 = Get-Date; $stopped = $false
 foreach ($it in $left) {
   $seq = $it[0]; $p = $null; $how = ""
   try {
@@ -66,6 +66,7 @@ foreach ($it in $left) {
   } catch {
     Write-Host (Mask $_.Exception.Message) -ForegroundColor Red
     Write-Host "중단합니다. 지금까지 결과는 저장했습니다. 위 빨간 글자를 Claude 에게 알려주세요." -ForegroundColor Yellow
+    $stopped = $true
     break
   }
   if ($p) { $done[$seq] = @($p[0], $p[1], $how); $ok++ } else { $miss++ }
@@ -80,5 +81,6 @@ foreach ($it in $left) {
 Save
 $key = $null; $keyEnc = $null
 Write-Host ""
-Write-Host ("끝! 성공 {0}곳, 못 찾음 {1}곳" -f $ok, $miss) -ForegroundColor Green
+if (-not $stopped) { Write-Host ("끝! 성공 {0}곳, 못 찾음 {1}곳" -f $ok, $miss) -ForegroundColor Green }
+else { Write-Host ("이번 실행: 성공 {0}곳, 못 찾음 {1}곳 (다시 실행하면 이어서 합니다)" -f $ok, $miss) -ForegroundColor Yellow }
 Write-Host ("결과 파일: " + $out) -ForegroundColor Green
