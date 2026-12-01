@@ -3,7 +3,7 @@ name: pages (페이지 배포)
 on:
   push:
     branches: [main]
-    paths: ["docs/*.html", "docs/*.js", "docs/data/geo.json", "scripts/build_summary.py", "config.yaml", ".github/workflows/pages.yml"]
+    paths: ["docs/*.html", "docs/*.js", "docs/icons/**", "docs/data/geo.json", "scripts/build_summary.py", "config.yaml", ".github/workflows/pages.yml"]
   workflow_run:                # 매일 수집이 끝나면 새 데이터로 다시 배포
     workflows: ["collect (실거래가 수집)"]
     types: [completed]
@@ -35,6 +35,7 @@ jobs:
         run: |
           mkdir -p _site/data
           cp docs/index.html docs/app.js _site/
+          cp -r docs/icons _site/
           cp docs/data/complexes.json docs/data/gu_stats.json docs/data/meta_deals.json docs/data/geo_todo.json _site/data/
           cp -r docs/data/detail _site/data/
           du -sh _site
