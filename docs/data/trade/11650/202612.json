@@ -1,1 +1,1 @@
-{"source":"국토교통부 아파트 매매 실거래가 상세 자료(공공데이터포털)","region":"11650","ym":"202612","fetched_at":"2026-12-03T23:21:59+09:00","count":0,"cols":["aptSeq","day","price","area","floor","cancelDay","direct","rgstDate","dong"],"rows":[],"aptCols":["name","umd","jibun","buildYear","road"],"apts":{}}
+{"source":"국토교통부 아파트 매매 실거래가 상세 자료(공공데이터포털)","region":"11650","ym":"202612","fetched_at":"2026-12-04T07:56:28+09:00","count":0,"cols":["aptSeq","day","price","area","floor","cancelDay","direct","rgstDate","dong"],"rows":[],"aptCols":["name","umd","jibun","buildYear","road"],"apts":{}}
