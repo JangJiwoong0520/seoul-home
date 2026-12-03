@@ -19,6 +19,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from common import ROOT, load_config, write_json
+import stations as st_mod
 
 KST = timezone(timedelta(hours=9))
 DATA = ROOT / "docs" / "data"
@@ -142,6 +143,7 @@ def main():
     idx = kapt_index()
     geo_path = DATA / "geo.json"   # 한국 PC에서 VWorld 로 한 번 변환해 올린 좌표(aptSeq -> [위도, 경도, 방법])
     geo = json.loads(geo_path.read_text(encoding="utf-8-sig"))["items"] if geo_path.exists() else {}
+    stations, st_file = st_mod.load(DATA / "stations")
     todo = []
     matched = 0
     items = []
@@ -186,6 +188,7 @@ def main():
             kinfo.get("households") or None, kinfo.get("dongs") or None, kinfo.get("topFloor") or None,
             road, last_ymd, areas,
             geo[seq][0] if seq in geo else None, geo[seq][1] if seq in geo else None,
+            st_mod.nearest(stations, geo[seq][0], geo[seq][1]) if seq in geo else [],
         ])
         if seq not in geo:
             gname = gu_names.get(gu, "")
@@ -200,10 +203,12 @@ def main():
     updated = now.isoformat(timespec="seconds")
     write_json(DATA / "complexes.json", {
         "updated_at": updated,
-        "sources": list(sources.values()) + (["국토교통부 공동주택 단지 정보(K-apt)"] if idx[0] else []),
+        "sources": list(sources.values()) + (["국토교통부 공동주택 단지 정보(K-apt)"] if idx[0] else [])
+                   + ([f"{st_mod.SOURCE} ({st_file})"] if st_file else []),
         "note": "가격 단위 만원. 해제 거래 제외. 추정시세=최근 6개월 거래(직거래 제외) 중간값.",
         "cols": ["aptSeq", "name", "gu", "umd", "buildYear", "households", "dongs", "topFloor",
-                 "road", "lastDeal", "areas", "lat", "lng"],
+                 "road", "lastDeal", "areas", "lat", "lng", "stations"],
+        "stationCols": ["name", "lines", "walkMin", "meters"],
         "areaCols": ["area", "deals", "lastDate", "lastPrice", "est", "high", "highDate",
                      "jeonse", "jeonseN", "jeonseRatio", "n12"],
         "items": items,
@@ -240,7 +245,8 @@ def main():
         "note": "[aptSeq, 지번주소, 도로명주소] - 좌표 변환이 필요한 단지",
         "items": todo,
     })
-    print(f"단지 {len(items)}곳, K-apt 연결 {matched}곳, 좌표 {len(items) - len(todo)}곳, 구별 상세 {len(detail)}개")
+    print(f"단지 {len(items)}곳, K-apt 연결 {matched}곳, 좌표 {len(items) - len(todo)}곳, 역 {len(stations)}곳"
+          f"(역 2km 안 단지 {sum(1 for it in items if it[13])}곳), 구별 상세 {len(detail)}개")
 
 
 if __name__ == "__main__":

@@ -60,7 +60,7 @@ function loadDetail(gu) { return DETAIL[gu] || (DETAIL[gu] = getJSON("detail/" +
 
 function prepare(cx) {
   C = cx.items.map(r => {
-    const c = {seq: r[0], name: r[1], gu: r[2], umd: r[3] || "", by: r[4], hh: r[5], dongs: r[6], top: r[7], road: r[8], last: r[9], lat: r[11], lng: r[12]};
+    const c = {seq: r[0], name: r[1], gu: r[2], umd: r[3] || "", by: r[4], hh: r[5], dongs: r[6], top: r[7], road: r[8], last: r[9], lat: r[11], lng: r[12], st: r[13] || []};
     c.nameN = (c.name || "").replace(/\s/g, "").toLowerCase();
     c.areas = r[10].map(a => {
       const o = {a: a[0], n: a[1], ld: a[2], lp: a[3], est: a[4], hi: a[5], hd: a[6], js: a[7], jn: a[8], jr: a[9], n12: a[10] || 0};
@@ -76,7 +76,7 @@ function prepare(cx) {
 }
 
 // ── 상태(이 기기에만 저장) ──
-const FDEF = {q: "", pmin: "", pmax: "", areas: [], built: 0, hh: 0, gus: [], active: true, sort: "base"};
+const FDEF = {q: "", pmin: "", pmax: "", areas: [], built: 0, hh: 0, walk: 0, gus: [], active: true, sort: "base"};
 let F = Object.assign({}, FDEF, S.get("filters", {}));
 let FAV = S.get("fav", []);
 let SEEN = S.get("seen", {});
@@ -122,7 +122,7 @@ function setupFind() {
   $("#gus").innerHTML = Object.entries(GU).map(([k, v]) => `<button class="chip" data-g="${k}" type="button">${v.replace(/구$/, "")}</button>`).join("");
   const inputs = () => {
     $("#q").value = F.q; $("#pmin").value = F.pmin; $("#pmax").value = F.pmax;
-    $("#built").value = String(F.built); $("#hh").value = String(F.hh); $("#sort").value = F.sort; $("#active").checked = !!F.active;
+    $("#built").value = String(F.built); $("#hh").value = String(F.hh); $("#walk").value = String(F.walk || 0); $("#sort").value = F.sort; $("#active").checked = !!F.active;
     document.querySelectorAll("#areas .chip").forEach(b => b.classList.toggle("on", b.dataset.a ? F.areas.includes(b.dataset.a) : !F.areas.length));
     document.querySelectorAll("#gus .chip").forEach(b => b.classList.toggle("on", F.gus.includes(b.dataset.g)));
     $("#gubtn").textContent = (F.gus.length ? F.gus.map(g => GU[g].replace(/구$/, "")).join("·") : "전체") + " ▾";
@@ -134,6 +134,7 @@ function setupFind() {
   ["pmin", "pmax"].forEach(id => $("#" + id).addEventListener("input", e => { F[id] = e.target.value.replace(/[^\d.]/g, ""); DIRTY = true; clearTimeout(t); t = setTimeout(() => { saveF(); renderFind(true); }, 400); }));
   $("#built").onchange = e => { F.built = +e.target.value; changed(true); };
   $("#hh").onchange = e => { F.hh = +e.target.value; changed(true); };
+  $("#walk").onchange = e => { F.walk = +e.target.value; changed(true); };
   $("#sort").onchange = e => { F.sort = e.target.value; changed(true); };
   $("#active").onchange = e => { F.active = e.target.checked; changed(true); };
   $("#areas").onclick = e => { const b = e.target.closest(".chip"); if (!b) return; const a = b.dataset.a;
@@ -165,6 +166,7 @@ function matchRows(opts = {}) {
     if (q && !c.nameN.includes(q) && !c.umd.includes(q)) continue;
     if (F.built && !(c.by >= F.built)) continue;
     if (F.hh && !(c.hh >= F.hh)) continue;
+    if (F.walk && !(c.st[0] && c.st[0][2] <= F.walk)) continue;
     for (const a of c.areas) {
       if (cats.length && !cats.some(k => k[2](a.a))) continue;
       if (F.active && a.n12 < 3) continue;
@@ -186,6 +188,7 @@ function sortRows(rows) {
     "recent": (x, y) => (y[1].ld || 0) - (x[1].ld || 0),
     "drop": (x, y) => nl(x[1].drop, 1) - nl(y[1].drop, 1),
     "n12": (x, y) => y[1].n12 - x[1].n12,
+    "walk": (x, y) => (x[0].st[0] ? x[0].st[0][2] : 999) - (y[0].st[0] ? y[0].st[0][2] : 999),
   }[k] || ((x, y) => 0);
   return rows.sort(f);
 }
@@ -197,13 +200,19 @@ function rowHTML(c, a, opt = {}) {
   if (a) {
     pr = a.base ? `<small>${a.baseIsEst ? "추정" : "최근"}</small>${fmtE(a.base)}` : `<small>최근 1년 거래 없음</small>`;
     d = a.drop != null ? `<span class="d ${ud(a.drop)}">고점 ${pct(a.drop, 0)}</span>` : "";
-    r3 = [a.ld ? `최근 ${fmtE(a.lp)}(${fmtD(a.ld)})` : "", a.jr != null ? `전세 ${fmtE(a.js)} · 전세가율 ${a.jr}%` : "", `1년 ${a.n12}건`].filter(Boolean).join(" · ");
+    r3 = [stShort(c), a.ld ? `최근 ${fmtE(a.lp)}(${fmtD(a.ld)})` : "", a.jr != null ? `전세 ${fmtE(a.js)} · 전세가율 ${a.jr}%` : "", `1년 ${a.n12}건`].filter(Boolean).join(" · ");
   } else {
-    r3 = c.areas.filter(x => x.base).slice(0, 4).map(x => `${x.a}㎡ ${fmtE(x.base)}`).join(" · ") || "최근 1년 거래 없음";
+    r3 = [stShort(c), c.areas.filter(x => x.base).slice(0, 4).map(x => `${x.a}㎡ ${fmtE(x.base)}`).join(" · ") || "최근 1년 거래 없음"].filter(Boolean).join(" · ");
   }
   return `<div class="row"><button class="star${fav ? " on" : ""}" data-fav="${esc(c.seq)}" type="button" aria-label="즐겨찾기">${fav ? "★" : "☆"}</button>` +
     `<button class="rm" data-seq="${esc(c.seq)}" data-a="${a ? a.a : ""}" type="button"><div class="r1"><span class="nm">${esc(c.name)}${isNew ? '<span class="badge">새 거래</span>' : ""}</span><span class="pr">${pr}</span></div>` +
     `<div class="r2"><span class="l">${esc(meta)}</span>${d}</div><div class="r3">${r3}</div></button></div>`;
+}
+// 가까운 역: 목록용 짧은 표기 / 상세용 긴 표기 (도보 시간은 직선거리 기준 추정)
+function stShort(c) { const s = c.st[0]; return s ? `${s[0]}역 ${s[2]}분` : ""; }
+function stLong(c) {
+  if (!c.st.length) return "";
+  return "가까운 역: " + c.st.map((s, i) => `<b>${esc(s[0])}역</b>(${esc(s[1])}) ${i ? "" : "도보 "}약 ${s[2]}분`).join(" · ");
 }
 function renderFind(reset) {
   if (!DIRTY && !reset) return;
@@ -247,7 +256,7 @@ async function renderApt(seq, area) {
   const info = [c.by ? c.by + "년 준공" : "", c.hh ? c.hh.toLocaleString("ko-KR") + "세대" : "", c.dongs ? c.dongs + "개 동" : "", c.top ? "최고 " + c.top + "층" : ""].filter(Boolean).join(" · ");
   el.innerHTML = `<div class="dtop"><button class="back" id="back" type="button">← 뒤로</button><button class="star${fav ? " on" : ""}" data-fav="${esc(seq)}" type="button" aria-label="즐겨찾기">${fav ? "★" : "☆"}</button></div>
     <h2>${esc(c.name)}</h2>
-    <div class="dsub">${esc(GU[c.gu] + " " + c.umd)}${c.road ? " · " + esc(c.road) : ""}<br>${esc(info || "단지 정보 없음")}</div>
+    <div class="dsub">${esc(GU[c.gu] + " " + c.umd)}${c.road ? " · " + esc(c.road) : ""}<br>${esc(info || "단지 정보 없음")}${c.st.length ? `<br>${stLong(c)} <span class="mute">(직선거리 기준 추정)</span>` : ""}</div>
     <div class="chips" id="dareas">${c.areas.map(a => `<button class="chip${a.a === area ? " on" : ""}" data-a="${a.a}" type="button">${a.a}㎡ <span class="mute">${a.n12}</span></button>`).join("")}</div>
     <p class="note" style="margin:4px 2px 0">면적 옆 숫자 = 최근 1년 거래 건수</p>
     <div class="tiles" id="dtiles"></div>
@@ -499,7 +508,7 @@ async function renderAptMap() {
 function mapPopup(c, as) {
   const meta = [GU[c.gu].replace(/구$/, "") + " " + c.umd, c.by ? c.by + "년" : "", c.hh ? c.hh.toLocaleString("ko-KR") + "세대" : ""].filter(Boolean).join(" · ");
   const best = [...as].sort((x, y) => y.n12 - x.n12)[0];
-  return `<b>${esc(c.name)}</b><br><span class="mute">${esc(meta)}</span>` +
+  return `<b>${esc(c.name)}</b><br><span class="mute">${esc(meta)}</span>` + (c.st[0] ? `<br>${esc(c.st[0][0])}역(${esc(c.st[0][1])}) 도보 약 ${c.st[0][2]}분` : "") +
     as.map(a => `<div class="pop-a"><span>${a.a}㎡</span><span>${a.base ? (a.baseIsEst ? "추정 " : "최근 ") + fmtE(a.base) : "거래 없음"}${a.drop != null ? ` <span class="${ud(a.drop)}">${pct(a.drop, 0)}</span>` : ""}</span></div>`).join("") +
     `<a class="go" href="#apt/${encodeURIComponent(c.seq)}/${best ? best.a : ""}">상세 보기 →</a>`;
 }
@@ -712,7 +721,8 @@ function renderFooter() {
   const srcs = [...new Set([...(CX?.sources || []), ...Object.values(META?.sources || {})])];
   $("#foot").innerHTML = `<b>출처</b><ul>${srcs.map(s => `<li>${esc(s)}</li>`).join("")}</ul>
     데이터 기준: ${esc(up)} (매일 아침 자동 갱신). 계약일 기준 실거래가이며, 신고 기한(계약 후 30일) 때문에 최근 한두 달은 건수가 계속 늘어납니다. 해제된 거래는 통계에서 뺐습니다.<br>
-    추정 시세는 같은 단지·면적의 최근 6개월 거래(직거래 제외) 중간값으로, KB시세·감정가와 다를 수 있습니다.
+    추정 시세는 같은 단지·면적의 최근 6개월 거래(직거래 제외) 중간값으로, KB시세·감정가와 다를 수 있습니다.<br>
+    역까지 도보 시간은 단지 중심~역 중심 직선거리 × 1.3(실제 길 우회) ÷ 분당 75m로 계산한 추정치라, 출구 위치·길에 따라 몇 분 차이가 날 수 있습니다.
     <div class="disc">개인 참고용 페이지입니다. 투자·매수 판단의 근거로 쓰지 마세요. 예산·즐겨찾기 등 입력값은 이 기기 브라우저에만 저장됩니다.</div>`;
   $("#upd").textContent = META?.updated_at ? "기준 " + META.updated_at.slice(5, 10).replace("-", ".") + " " + META.updated_at.slice(11, 16) : "";
 }

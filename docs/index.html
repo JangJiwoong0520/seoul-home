@@ -88,6 +88,8 @@ main{padding:14px 0 10px;min-height:60vh}
 .fl input[type=search]{flex:1;width:100%}
 .fl input.num{width:72px;text-align:right}
 .fl select{font-size:14px;padding:7px 6px}
+.fl.sel3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.fl.sel3 select{width:100%;font-size:13.5px}
 .chips{display:flex;flex-wrap:wrap;gap:6px;flex:1;min-width:0}
 .chip{background:var(--chip);border:1px solid var(--bd);border-radius:999px;padding:5px 11px;font-size:13px;font-weight:600;color:var(--sub);cursor:pointer;white-space:nowrap}
 .chip.on{background:var(--btn-on);border-color:var(--btn-on);color:var(--btn-ontx)}
@@ -222,14 +224,14 @@ footer ul{margin:4px 0;padding-left:18px}
         <input class="num" id="pmax" inputmode="decimal" placeholder="최대"><span class="mute">억</span>
         <button class="mini" id="pbud" type="button">내 예산</button></div>
       <div class="fl"><label class="k">면적</label><div class="chips" id="areas"></div></div>
-      <div class="fl"><label class="k">준공</label>
-        <select id="built"><option value="0">전체</option><option value="2020">2020년 이후</option><option value="2015">2015년 이후</option><option value="2010">2010년 이후</option><option value="2000">2000년 이후</option><option value="1990">1990년 이후</option></select></div>
-      <div class="fl"><label class="k">세대</label>
-        <select id="hh"><option value="0">전체</option><option value="300">300세대 이상</option><option value="500">500세대 이상</option><option value="1000">1,000세대 이상</option><option value="2000">2,000세대 이상</option></select></div>
+      <div class="fl sel3">
+        <select id="built" aria-label="준공"><option value="0">준공 전체</option><option value="2020">2020년~</option><option value="2015">2015년~</option><option value="2010">2010년~</option><option value="2000">2000년~</option><option value="1990">1990년~</option></select>
+        <select id="hh" aria-label="세대수"><option value="0">세대 전체</option><option value="300">300세대+</option><option value="500">500세대+</option><option value="1000">1,000세대+</option><option value="2000">2,000세대+</option></select>
+        <select id="walk" aria-label="역까지 도보"><option value="0">역 전체</option><option value="5">역 5분 내</option><option value="10">역 10분 내</option><option value="15">역 15분 내</option><option value="20">역 20분 내</option></select></div>
       <div class="fl"><label class="k">구</label><button class="mini" id="gubtn" type="button">전체 ▾</button></div>
       <div class="chips gus" id="gus" hidden></div>
       <div class="fl"><label class="k">정렬</label>
-        <select id="sort"><option value="base">기준가 낮은 순</option><option value="-base">기준가 높은 순</option><option value="ppy">평당가 낮은 순</option><option value="recent">최근 거래 순</option><option value="drop">전고점 대비 많이 내린 순</option><option value="n12">거래 많은 순</option></select></div>
+        <select id="sort"><option value="base">기준가 낮은 순</option><option value="-base">기준가 높은 순</option><option value="ppy">평당가 낮은 순</option><option value="recent">최근 거래 순</option><option value="drop">전고점 대비 많이 내린 순</option><option value="n12">거래 많은 순</option><option value="walk">역에서 가까운 순</option></select></div>
       <div class="fl"><label class="chk"><input type="checkbox" id="active"> 최근 1년 거래 3건 이상만</label></div>
     </div>
     <div class="rhead"><b id="rcount"></b><span class="note">기준가 = 최근 6개월 거래 중간값(없으면 1년 내 마지막 거래)</span></div>
