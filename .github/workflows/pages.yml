@@ -3,7 +3,7 @@ name: pages (페이지 배포)
 on:
   push:
     branches: [main]
-    paths: ["docs/*.html", "docs/*.js", "docs/icons/**", "docs/data/geo.json", "docs/data/stations/**", "scripts/build_summary.py", "scripts/stations.py", "config.yaml", ".github/workflows/pages.yml"]
+    paths: ["docs/*.html", "docs/*.js", "docs/icons/**", "docs/data/geo.json", "docs/data/stations/**", "scripts/build_summary.py", "scripts/stations.py", "scripts/reminders.py", "config.yaml", ".github/workflows/pages.yml"]
   workflow_run:                # 매일 수집이 끝나면 새 데이터로 다시 배포
     workflows: ["collect (실거래가 수집)"]
     types: [completed]
@@ -12,6 +12,7 @@ on:
 permissions:
   contents: read
   pages: write
+  issues: write
   id-token: write
 
 concurrency:
@@ -31,6 +32,11 @@ jobs:
           python-version: "3.12"
       - name: 요약 파일 만들기
         run: python scripts/build_summary.py
+      - name: 직접 할 일 알림 확인(좌표 변환·역 파일)
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python scripts/reminders.py
       - name: 배포할 파일 모으기(원본 trade/rent/kapt 는 제외)
         run: |
           mkdir -p _site/data
