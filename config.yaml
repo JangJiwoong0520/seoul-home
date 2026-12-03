@@ -56,5 +56,5 @@ loan_defaults:
 
 # 직접 할 일 알림(GitHub 이슈 + @멘션). 기준을 넘으면 알림, 처리되면 자동으로 닫힘
 alerts:
-  geo_todo_min: 1             # 지도 위치(좌표) 없는 단지가 이만큼 쌓이면 알림
+  geo_todo_min: 30            # 지도 위치(좌표) 없는 단지가 이만큼 쌓이면 알림
   stations_max_age_days: 400  # 역 정보 파일이 이 날짜 수보다 오래되면 알림

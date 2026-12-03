@@ -60,7 +60,7 @@ def geo_body(n):
 3. 끝나면 `다운로드\\geo.json` 을 여기에 올리기 → Commit changes
    https://github.com/{REPO}/upload/main/docs/data
 
-올리면 다음 배포 때 이 알림은 자동으로 닫힙니다. 안 해도 목록·상세는 정상이고, 지도 점과 가까운 역만 빠집니다.
+올리면 몇 분 뒤 이 알림은 자동으로 닫힙니다. 안 해도 목록·상세는 정상이고, 지도 점과 가까운 역만 빠집니다.
 페이지: {PAGE}
 """
 
@@ -75,7 +75,7 @@ def st_body(days, fname):
 2. 파일 이름 그대로 여기에 올리기 → Commit changes
    https://github.com/{REPO}/upload/main/docs/data/stations
 
-가장 최근 날짜 파일만 쓰므로 예전 파일은 지우지 않아도 됩니다. 올리면 이 알림은 자동으로 닫힙니다.
+가장 최근 날짜 파일만 쓰므로 예전 파일은 지우지 않아도 됩니다. 올리면 몇 분 뒤 이 알림은 자동으로 닫힙니다.
 """
 
 
