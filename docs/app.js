@@ -422,8 +422,12 @@ function guRecent(gu, back = 0) {         // 이번 달 제외 최근 3개월(ba
   return {n, py: n ? sel.reduce((s, m) => s + m[2] * m[1], 0) / n : null};
 }
 // ── 시장 온도(월별 지표: market.json, 시장 탭을 처음 열 때만 받음) ──
-let MK = null, MKP = null;
+let MK = null, MKP = null, REB = null, REBP = null;
 function loadMarket() { return MKP || (MKP = getJSON("market.json").catch(e => { MKP = null; throw e; })); }
+function loadReb() { return REBP || (REBP = getJSON("reb_weekly.json").catch(() => null)); }
+// 부동산원 주간 지수: [[날짜, 지수], ...] → 최근 n주 전 대비 변동률(%)
+function rebSer(kind, scope) { return REB?.series?.[kind]?.[scope] || []; }
+function rebChg(s, weeks) { if (s.length <= weeks) return null; const a = s[s.length - 1][1], b = s[s.length - 1 - weeks][1]; return b ? (a / b - 1) * 100 : null; }
 const mkIdx = ym => { const s = `${Math.floor(ym / 100)}-${String(ym % 100).padStart(2, "0")}`; return MK.months.indexOf(s); };
 const mkMs = i => { const [y, m] = MK.months[i].split("-"); return Date.UTC(+y, +m - 1, 15); };
 const mkLabel = i => MK.months[i].slice(2).replace("-", ".");
@@ -447,7 +451,7 @@ function bandSeries(list, sel) {
   return out;
 }
 async function renderMarket() {
-  try { MK = await loadMarket(); } catch (e) { $("#mksum").textContent = "시장 데이터를 불러오지 못했습니다. 잠시 후 다시 열어 주세요."; return; }
+  try { [MK, REB] = await Promise.all([loadMarket(), loadReb()]); } catch (e) { $("#mksum").textContent = "시장 데이터를 불러오지 못했습니다. 잠시 후 다시 열어 주세요."; return; }
   if (VIEW !== "market") return;
   const sel = $("#mkscope");
   if (!sel.options.length) {
@@ -474,12 +478,14 @@ async function renderMarket() {
   const bv = band ? sumAt(band, W) / (W.length || 1) : null, bv1 = band ? sumAt(band, W1) / (W1.length || 1) : null;
   const affI = W.length ? W[W.length - 1] : -1, aff1I = W1.length ? W1[W1.length - 1] : -1;
   const chg = (a, b) => (a != null && b) ? (a / b - 1) * 100 : null;
+  const rs = rebSer("sale", scope), rj = rebSer("jeonse", scope), r52 = rebChg(rs, 52), r4 = rebChg(rs, 4);
   const t = (l, v, s) => `<div class="tile"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
   const pp = (a, b) => a != null && b != null ? `<b class="${ud(a - b)}">${a - b > 0 ? "+" : ""}${(a - b).toFixed(1)}%p</b>` : "–";
   $("#mktiles").innerHTML =
     t(`월 거래량 (${wl})`, `${Math.round(vol).toLocaleString("ko-KR")}<small>건</small>`, `1년 전보다 <b class="${ud(chg(vol, vol1))}">${pct(chg(vol, vol1), 0)}</b>`) +
     t("신고가 비율", nh != null ? `${nh.toFixed(0)}<small>%</small>` : "–", `직전 3개월보다 ${pp(nh, nhp)}`) +
-    t("평당가 중간값", fmtPy(py), `1년 전보다 <b class="${ud(chg(py, py1))}">${pct(chg(py, py1), 1)}</b> · 고점 대비 <b class="${ud(chg(py, peak))}">${pct(chg(py, peak), 0)}</b>`) +
+    (rs.length ? t("집값 흐름(부동산원 지수)", `<span class="${ud(r52)}">${pct(r52, 1)}</span><small> 1년</small>`, `최근 4주 <b class="${ud(r4)}">${pct(r4, 2)}</b> · ${rs[rs.length - 1][0].slice(5).replace("-", ".")} 기준`)
+                : t("평당가 중간값", fmtPy(py), `1년 전보다 <b class="${ud(chg(py, py1))}">${pct(chg(py, py1), 1)}</b> · 고점 대비 <b class="${ud(chg(py, peak))}">${pct(chg(py, peak), 0)}</b>`)) +
     t("전세가율", jr != null ? `${jr.toFixed(0)}<small>%</small>` : "–", `1년 전보다 ${pp(jr, jr1)}`) +
     t("내 예산대 거래량", bv != null ? `${Math.round(bv).toLocaleString("ko-KR")}<small>건/월</small>` : "–", bs ? `서울 · 1년 전보다 <b class="${ud(chg(bv, bv1))}">${pct(chg(bv, bv1), 0)}</b>` : "찾기 탭에서 가격을 정하면 표시") +
     t("내 예산 안 단지·면적", aff && affI >= 0 ? `${aff[affI].toLocaleString("ko-KR")}<small>곳</small>` : "–", aff && aff1I >= 0 ? `서울 · 1년 전 ${aff[aff1I].toLocaleString("ko-KR")}곳` : "찾기 탭에서 가격을 정하면 표시");
@@ -488,7 +494,8 @@ async function renderMarket() {
   if (chg(vol, vol1) != null) parts.push(`${wl} 거래량은 1년 전보다 ${Math.abs(chg(vol, vol1)).toFixed(0)}% ${chg(vol, vol1) >= 0 ? "많고" : "적고"}`);
   if (nh != null) parts.push(`신고가 비율은 ${nh.toFixed(0)}%${nhp != null ? `로 직전 3개월보다 ${nh >= nhp ? "높아요" : "낮아요"}` : "예요"}`);
   let sumTxt = parts.length ? `${name} ${parts.join(", ")}.` : "";
-  if (chg(py, peak) != null) sumTxt += ` 거래된 집의 평당가 중간값은 1년 전보다 ${pct(chg(py, py1), 0)}, ${peakI >= 0 ? mkLabel(peakI) + " 고점" : "고점"} 대비 ${pct(chg(py, peak), 0)}입니다(어떤 동네가 거래됐는지에 따라 흔들림).`;
+  if (rs.length && r52 != null) sumTxt += ` 부동산원 매매지수는 1년 전보다 ${pct(r52, 1)}, 최근 4주 ${pct(r4, 2)} 움직였어요.`;
+  else if (chg(py, peak) != null) sumTxt += ` 거래된 집의 평당가 중간값은 1년 전보다 ${pct(chg(py, py1), 0)}, ${peakI >= 0 ? mkLabel(peakI) + " 고점" : "고점"} 대비 ${pct(chg(py, peak), 0)}입니다(어떤 동네가 거래됐는지에 따라 흔들림).`;
   $("#mksum").textContent = sumTxt;
   // 차트(이번 달 제외, 최근 2개월은 신고 진행 중 표시)
   const done = [...Array(n).keys()].filter(i => i !== curI);
@@ -508,11 +515,22 @@ async function renderMarket() {
   drawXY($("#mknh"), {series: [{cls: "trade", pts: [], line: lineOf(nhPct, v => v.toFixed(1) + "%", Math.max(0, mkIdx(202301)))}], yfmt: v => v.toFixed(0) + "%", mode: "x"});
   drawXY($("#mkpy"), {series: [{cls: "trade", pts: [], line: lineOf(D.py, v => "평당 " + fmtPy(v))}], yfmt: fmtPy, mode: "x"});
   drawXY($("#mkjr"), {series: [{cls: "jeonse", pts: [], line: lineOf(D.jr, v => v.toFixed(1) + "%")}], yfmt: v => v.toFixed(0) + "%", mode: "x"});
+  // 부동산원 주간 지수 차트(매매·전세, 같은 단위라 한 축)
+  if (rs.length) {
+    $("#mkrebnote").textContent = `${name} · ${REB.last_week || ""} 주`;
+    $("#mkreblg").innerHTML = `<span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--s-trade)"></i> 매매 ${pct(r52, 1)}(1년)</span><span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--s-jeonse)"></i> 전세 ${pct(rebChg(rj, 52), 1)}(1년)</span><span>같은 표본 아파트의 가격 변화(2026.7.6 = 100). 거래 구성에 흔들리지 않아 가격 흐름 보기에 가장 좋습니다. 매주 목요일 발표.</span>`;
+    const L = (s, nm) => s.map(([d, v]) => [Date.parse(d + "T00:00:00Z"), v, `<div class="d">${d.slice(2).replace(/-/g, ".")} 주</div><b>${nm} ${v.toFixed(2)}</b>`]);
+    drawXY($("#mkrebc"), {series: [{cls: "trade", pts: [], line: L(rs, "매매")}, {cls: "jeonse", pts: [], line: L(rj, "전세")}], yfmt: v => v.toFixed(0), mode: "x"});
+  } else {
+    DRAWN.delete($("#mkrebc"));
+    $("#mkrebc").innerHTML = `<div class="msg">부동산원 지수를 아직 받지 못했습니다(다음 아침 수집 후 표시).</div>`;
+  }
   // 25개 구 비교
   $("#mktnote").textContent = wl ? `${wl} 기준` : "";
   const rows = Object.keys(GU).map(g => { const d = MK.gu[g]; if (!d) return null;
-    const a = avgAt(d.py, W), b = avgAt(d.py, W1); return {g, py: a, yoy: chg(a, b), nh: nhAt(d, W), jr: avgAt(d.jr, W)}; }).filter(Boolean).sort((x, y) => (y.py || 0) - (x.py || 0));
-  $("#mktable").innerHTML = `<tr><th>구</th><th class="n">평당가</th><th class="n">1년</th><th class="n">신고가</th><th class="n">전세가율</th></tr>` +
+    const a = avgAt(d.py, W), b = avgAt(d.py, W1); const rr = rebChg(rebSer("sale", g), 52);
+    return {g, py: a, yoy: rr != null ? rr : chg(a, b), nh: nhAt(d, W), jr: avgAt(d.jr, W)}; }).filter(Boolean).sort((x, y) => (y.py || 0) - (x.py || 0));
+  $("#mktable").innerHTML = `<tr><th>구</th><th class="n">평당가</th><th class="n">${REB ? "지수 1년" : "1년"}</th><th class="n">신고가</th><th class="n">전세가율</th></tr>` +
     rows.map(r => `<tr class="clk${r.g === scope ? " sel" : ""}" data-g="${r.g}"><td>${GU[r.g].replace(/구$/, "")}</td><td class="n">${fmtPy(r.py)}</td><td class="n ${ud(r.yoy)}">${pct(r.yoy, 0)}</td><td class="n">${r.nh != null ? r.nh.toFixed(0) + "%" : "–"}</td><td class="n">${r.jr != null ? r.jr.toFixed(0) + "%" : "–"}</td></tr>`).join("");
 }
 

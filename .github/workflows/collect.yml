@@ -31,6 +31,12 @@ jobs:
         env:
           DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
         run: python scripts/collect_kapt.py
+      - name: 부동산원 주간 가격지수 수집
+        if: always()
+        continue-on-error: true
+        env:
+          REB_API_KEY: ${{ secrets.REB_API_KEY }}
+        run: python scripts/collect_reb.py
       - name: 변경분 커밋
         if: always()
         run: |

@@ -43,6 +43,7 @@ jobs:
           cp docs/index.html docs/app.js _site/
           cp -r docs/icons _site/
           cp docs/data/complexes.json docs/data/gu_stats.json docs/data/meta_deals.json docs/data/geo_todo.json docs/data/policy.json docs/data/market.json _site/data/
+          [ -f docs/data/reb_weekly.json ] && cp docs/data/reb_weekly.json _site/data/ || true
           cp -r docs/data/detail _site/data/
           du -sh _site
       - uses: actions/upload-pages-artifact@v3
