@@ -165,6 +165,10 @@ table.tb{width:100%;border-collapse:collapse;font-size:13px}
 .leaflet-popup-content b{font-size:14px}
 .leaflet-popup-content a.go{display:inline-block;margin-top:4px;font-weight:700}
 .pop-a{display:flex;justify-content:space-between;gap:12px;white-space:nowrap}
+.mksel{background:var(--panel);border:1px solid var(--bd);border-radius:7px;padding:6px 8px;font-size:14px}
+.mksum{font-size:14.5px;line-height:1.6;margin:8px 2px 4px;color:var(--tx)}
+.tile .v small{font-size:12px;font-weight:600;color:var(--sub)}
+#mktiles .tile .s{white-space:normal;line-height:1.4}
 .ggrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:8px}
 .gcell{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:58px;border:0;border-radius:7px;padding:4px 1px;font-size:10.5px;line-height:1.2;text-align:center;cursor:pointer;letter-spacing:-.4px;min-width:0}
 .gcell b{font-size:12px}
@@ -209,9 +213,9 @@ footer ul{margin:4px 0;padding-left:18px}
 <nav class="nav"><div class="wrap" id="nav">
   <button class="tab" data-v="find" type="button">찾기</button>
   <button class="tab" data-v="map" type="button">지도</button>
+  <button class="tab" data-v="market" type="button">시장 온도</button>
   <button class="tab" data-v="fav" type="button">즐겨찾기</button>
   <button class="tab" data-v="calc" type="button">예산 계산기</button>
-  <button class="tab" data-v="trend" type="button">구별 추세</button>
 </div></nav>
 
 <main class="wrap">
@@ -231,7 +235,7 @@ footer ul{margin:4px 0;padding-left:18px}
       <div class="fl"><label class="k">구</label><button class="mini" id="gubtn" type="button">전체 ▾</button></div>
       <div class="chips gus" id="gus" hidden></div>
       <div class="fl"><label class="k">정렬</label>
-        <select id="sort"><option value="base">기준가 낮은 순</option><option value="-base">기준가 높은 순</option><option value="ppy">평당가 낮은 순</option><option value="recent">최근 거래 순</option><option value="drop">전고점 대비 많이 내린 순</option><option value="n12">거래 많은 순</option><option value="walk">역에서 가까운 순</option></select></div>
+        <select id="sort"><option value="base">기준가 낮은 순</option><option value="-base">기준가 높은 순</option><option value="ppy">평당가 낮은 순</option><option value="recent">최근 거래 순</option><option value="drop">전고점 대비 많이 내린 순</option><option value="n12">거래 많은 순</option><option value="walk">역에서 가까운 순</option><option value="turnover">거래 활발한 순(회전율)</option></select></div>
       <div class="fl"><label class="chk"><input type="checkbox" id="active"> 최근 1년 거래 3건 이상만</label></div>
     </div>
     <div class="rhead"><b id="rcount"></b><span class="note">기준가 = 최근 6개월 거래 중간값(없으면 1년 내 마지막 거래)</span></div>
@@ -279,14 +283,27 @@ footer ul{margin:4px 0;padding-left:18px}
   </section>
 
   <!-- 구별 추세 -->
-  <section class="view" id="v-trend" hidden>
-    <h2>구별 추세</h2>
-    <div class="card"><div class="ch"><h3 id="tgname">평당가 중간값</h3><select id="tgsel" class="seg" style="padding:6px 8px"></select></div>
-      <div class="lg"><span>월별 평당가 중간값(만원/3.3㎡, 해제 제외). 최근 1~2개월은 신고가 진행 중이라 바뀔 수 있습니다.</span></div>
-      <div class="cv" id="tchart"></div></div>
-    <div class="card"><div class="ch"><h3>월별 거래량</h3></div><div class="cv sm" id="tbars"></div></div>
-    <div class="card"><div class="ch"><h3>25개 구 비교</h3><span class="note">최근 3개월(이번 달 제외)</span></div>
-      <div class="tbw"><table class="tb" id="gutable"></table></div></div>
+  <section class="view" id="v-market" hidden>
+    <div class="dtop"><h2 style="margin:0">시장 온도</h2><select id="mkscope" class="mksel" aria-label="지역"></select></div>
+    <p class="mksum" id="mksum">불러오는 중…</p>
+    <div class="tiles" id="mktiles"></div>
+    <div class="card"><div class="ch"><h3>월별 거래량</h3></div>
+      <div class="lg"><span>막대가 높아지면 사려는 사람이 늘어나는 중입니다. 연한 막대는 아직 신고가 들어오는 중(최근 2개월).</span></div><div class="cv sm" id="mkvol"></div></div>
+    <div class="card"><div class="ch"><h3>내 예산대 거래량</h3><span class="note">서울 전체</span></div>
+      <div class="lg"><span id="mkbandcap"></span></div><div class="cv sm" id="mkband"></div></div>
+    <div class="card"><div class="ch"><h3>신고가 비율</h3></div>
+      <div class="lg"><span>그달 거래 중 같은 단지·면적의 이전 최고가를 넘은 비율(직거래 제외). 높을수록 시장이 뜨겁습니다.</span></div><div class="cv sm" id="mknh"></div></div>
+    <div class="card"><div class="ch"><h3>평당가 중간값</h3></div>
+      <div class="lg"><span>월별 평당가 중간값(만원/3.3㎡, 해제 제외). <b>그달 거래된 집들의 중간값</b>이라, 비싼 동네 거래가 몰린 달엔 높게 나옵니다. 같은 집의 가격 흐름은 아래 부동산원 지수가 더 정확합니다.</span></div><div class="cv sm" id="mkpy"></div></div>
+    <div class="card"><div class="ch"><h3>전세가율</h3></div>
+      <div class="lg"><span>전세 평당가 ÷ 매매 평당가. 높을수록 매매가를 받쳐 주는 힘이 크고, 매매-전세 차이(갭)가 작습니다.</span></div><div class="cv sm" id="mkjr"></div></div>
+    <div class="card"><div class="ch"><h3>내 예산 안 단지 수</h3><span class="note">서울 전체</span></div>
+      <div class="lg"><span id="mkaffcap"></span></div><div class="cv sm" id="mkaff"></div></div>
+    <div class="card" id="mkreb"><div class="ch"><h3>부동산원 주간 아파트 매매가격지수</h3></div>
+      <div class="msg">한국부동산원 인증키를 등록하면 구별 주간 지수가 여기에 표시됩니다.</div></div>
+    <div class="card"><div class="ch"><h3>25개 구 비교</h3><span class="note" id="mktnote"></span></div>
+      <div class="tbw"><table class="tb" id="mktable"></table></div></div>
+    <p class="note">계산 방법: 국토교통부 실거래가(해제 제외) 기준. 비교는 신고가 거의 끝난 달(이번 달·지난달 제외)의 최근 3개월을 1년 전 같은 기간과 비교합니다. 신고가는 2021년 12월 이후 기록 기준이라 2023년부터 표시합니다.</p>
   </section>
 
   <!-- 단지 상세 -->

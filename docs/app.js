@@ -49,6 +49,7 @@ function ymAdd(ym, n) { let y = Math.floor(ym / 100), m = ym % 100 - 1 + n; y +=
 const NOW = new Date();
 const CUR_YM = NOW.getFullYear() * 100 + NOW.getMonth() + 1;
 const Y1_YMD = ymAdd(CUR_YM, -12) * 100 + NOW.getDate();
+const SIX_MO_AGO = ymAdd(CUR_YM, -6) * 100 + NOW.getDate();
 function num(s) { const v = parseFloat(String(s ?? "").replace(/,/g, "")); return isNaN(v) ? null : v; }
 function median(a) { if (!a.length) return null; const s = [...a].sort((x, y) => x - y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
 
@@ -60,7 +61,7 @@ function loadDetail(gu) { return DETAIL[gu] || (DETAIL[gu] = getJSON("detail/" +
 
 function prepare(cx) {
   C = cx.items.map(r => {
-    const c = {seq: r[0], name: r[1], gu: r[2], umd: r[3] || "", by: r[4], hh: r[5], dongs: r[6], top: r[7], road: r[8], last: r[9], lat: r[11], lng: r[12], st: r[13] || []};
+    const c = {seq: r[0], name: r[1], gu: r[2], umd: r[3] || "", by: r[4], hh: r[5], dongs: r[6], top: r[7], road: r[8], last: r[9], lat: r[11], lng: r[12], st: r[13] || [], to: r[14] ?? null};
     c.nameN = (c.name || "").replace(/\s/g, "").toLowerCase();
     c.areas = r[10].map(a => {
       const o = {a: a[0], n: a[1], ld: a[2], lp: a[3], est: a[4], hi: a[5], hd: a[6], js: a[7], jn: a[8], jr: a[9], n12: a[10] || 0};
@@ -95,7 +96,7 @@ let VIEW = "", SCROLL = {};
 function route() {
   const h = location.hash.replace(/^#/, "") || "find";
   const [v, a, b] = h.split("/");
-  const next = ["find", "map", "fav", "calc", "trend", "apt"].includes(v) ? v : "find";
+  const next = v === "trend" ? "market" : ["find", "map", "market", "fav", "calc", "apt"].includes(v) ? v : "find";
   if (VIEW) SCROLL[VIEW] = scrollY;
   document.querySelectorAll(".view").forEach(s => s.hidden = s.id !== "v-" + next);
   document.querySelectorAll("#nav .tab").forEach(t => t.classList.toggle("on", t.dataset.v === next));
@@ -105,7 +106,7 @@ function route() {
   if (next === "map") renderMap();
   if (next === "fav") renderFav();
   if (next === "calc") renderCalc();
-  if (next === "trend") renderTrend();
+  if (next === "market") renderMarket();
   if (next === "apt") renderApt(decodeURIComponent(a || ""), b ? +b : null);
   requestAnimationFrame(() => scrollTo(0, next === "apt" ? 0 : (SCROLL[next] || 0)));
 }
@@ -188,6 +189,7 @@ function sortRows(rows) {
     "recent": (x, y) => (y[1].ld || 0) - (x[1].ld || 0),
     "drop": (x, y) => nl(x[1].drop, 1) - nl(y[1].drop, 1),
     "n12": (x, y) => y[1].n12 - x[1].n12,
+    "turnover": (x, y) => (y[0].to ?? -1) - (x[0].to ?? -1),
     "walk": (x, y) => (x[0].st[0] ? x[0].st[0][2] : 999) - (y[0].st[0] ? y[0].st[0][2] : 999),
   }[k] || ((x, y) => 0);
   return rows.sort(f);
@@ -253,7 +255,7 @@ async function renderApt(seq, area) {
   D = {seq, c, area, jeonse: keep ? D.jeonse : true, period: keep ? D.period : "all", list: keep ? D.list : "trade", cancel: keep ? D.cancel : false};
   if (isFav(seq) && c.last) { SEEN[seq] = c.last; S.set("seen", SEEN); }
   const fav = isFav(seq);
-  const info = [c.by ? c.by + "년 준공" : "", c.hh ? c.hh.toLocaleString("ko-KR") + "세대" : "", c.dongs ? c.dongs + "개 동" : "", c.top ? "최고 " + c.top + "층" : ""].filter(Boolean).join(" · ");
+  const info = [c.by ? c.by + "년 준공" : "", c.hh ? c.hh.toLocaleString("ko-KR") + "세대" : "", c.dongs ? c.dongs + "개 동" : "", c.top ? "최고 " + c.top + "층" : "", c.to != null ? `1년 거래 회전율 ${c.to}%` : ""].filter(Boolean).join(" · ");
   el.innerHTML = `<div class="dtop"><button class="back" id="back" type="button">← 뒤로</button><button class="star${fav ? " on" : ""}" data-fav="${esc(seq)}" type="button" aria-label="즐겨찾기">${fav ? "★" : "☆"}</button></div>
     <h2>${esc(c.name)}</h2>
     <div class="dsub">${esc(GU[c.gu] + " " + c.umd)}${c.road ? " · " + esc(c.road) : ""}<br>${esc(info || "단지 정보 없음")}${c.st.length ? `<br>${stLong(c)} <span class="mute">(직선거리 기준 추정)</span>` : ""}</div>
@@ -324,7 +326,7 @@ function drawAptTable() {
   if (D.list === "trade") {
     const rows = D.det.t.filter(x => Math.floor(x[1]) === area && (D.cancel || !x[4])).slice(-40).reverse();
     $("#dtable").innerHTML = rows.length ? `<table class="tb"><tr><th>계약일</th><th class="n">층</th><th class="n">거래가</th><th>비고</th></tr>` +
-      rows.map(x => `<tr class="${x[4] ? "cx" : ""}"><td>${fmtD(x[0])}</td><td class="n">${x[3]}</td><td class="n">${fmtFull(x[2])}</td><td class="tag">${[x[4] ? "해제" : "", x[5] ? "직거래" : ""].filter(Boolean).join(" · ")}</td></tr>`).join("") + `</table>`
+      rows.map(x => `<tr class="${x[4] ? "cx" : ""}"><td>${fmtD(x[0])}</td><td class="n">${x[3]}</td><td class="n">${fmtFull(x[2])}</td><td class="tag">${[x[4] ? "해제" : "", x[5] ? "직거래" : "", !x[4] && x[6] ? "등기" : "", !x[4] && !x[6] && x[0] < SIX_MO_AGO ? "⚠ 6개월+ 미등기" : ""].filter(Boolean).join(" · ")}</td></tr>`).join("") + `</table>`
       : `<div class="msg">이 면적의 매매 거래가 없습니다.</div>`;
   } else {
     const rows = D.det.r.filter(x => Math.floor(x[1]) === area).slice(-40).reverse();
@@ -419,23 +421,99 @@ function guRecent(gu, back = 0) {         // 이번 달 제외 최근 3개월(ba
   const n = sel.reduce((s, m) => s + m[1], 0);
   return {n, py: n ? sel.reduce((s, m) => s + m[2] * m[1], 0) / n : null};
 }
-function renderTrend() {
-  const sel = $("#tgsel");
+// ── 시장 온도(월별 지표: market.json, 시장 탭을 처음 열 때만 받음) ──
+let MK = null, MKP = null;
+function loadMarket() { return MKP || (MKP = getJSON("market.json").catch(e => { MKP = null; throw e; })); }
+const mkIdx = ym => { const s = `${Math.floor(ym / 100)}-${String(ym % 100).padStart(2, "0")}`; return MK.months.indexOf(s); };
+const mkMs = i => { const [y, m] = MK.months[i].split("-"); return Date.UTC(+y, +m - 1, 15); };
+const mkLabel = i => MK.months[i].slice(2).replace("-", ".");
+// 비교 창: 신고가 거의 끝난 달(이번 달·지난달 제외)의 최근 3개월 ↔ 1년 전 같은 3개월
+function mkWin(back = 0) { const e = mkIdx(ymAdd(CUR_YM, -2 - back)); return e < 0 ? [] : [e - 2, e - 1, e].filter(i => i >= 0); }
+function sumAt(arr, w) { return w.reduce((s, i) => s + (arr[i] || 0), 0); }
+function avgAt(arr, w) { const v = w.map(i => arr[i]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; }
+function nhAt(d, w) { const b = sumAt(d.nhb, w); return b >= 20 ? sumAt(d.nh, w) / b * 100 : null; }
+// 찾기 탭의 가격·면적 조건(예산 범위)으로 band/afford 분포를 합산
+function budgetSel() {
+  const lo = num(F.pmin), hi = num(F.pmax);
+  if (lo == null && hi == null) return null;
+  const cats = F.areas.length ? F.areas.map(a => MK.cats.indexOf(a)).filter(i => i >= 0) : MK.cats.map((_, i) => i);
+  const b0 = lo == null ? 0 : Math.floor(lo * 10000 / MK.bucket), b1 = hi == null ? 1e9 : Math.ceil(hi * 10000 / MK.bucket) - 1;
+  const label = `${lo == null ? "" : lo + "억"}~${hi == null ? "" : hi + "억"} · ${F.areas.length ? ACATS.filter(c => F.areas.includes(c[0])).map(c => c[1]).join("·") : "전체 면적"}`;
+  return {cats: new Set(cats), b0, b1, label};
+}
+function bandSeries(list, sel) {
+  const out = new Array(MK.months.length).fill(0);
+  for (const [i, c, b, v] of list) if (sel.cats.has(c) && b >= sel.b0 && b <= sel.b1) out[i] += v;
+  return out;
+}
+async function renderMarket() {
+  try { MK = await loadMarket(); } catch (e) { $("#mksum").textContent = "시장 데이터를 불러오지 못했습니다. 잠시 후 다시 열어 주세요."; return; }
+  if (VIEW !== "market") return;
+  const sel = $("#mkscope");
   if (!sel.options.length) {
-    sel.innerHTML = Object.entries(GU).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
-    sel.onchange = () => { S.set("trendGu", sel.value); renderTrend(); };
-    $("#gutable").addEventListener("click", e => { const tr = e.target.closest("tr[data-g]"); if (tr) { sel.value = tr.dataset.g; S.set("trendGu", sel.value); renderTrend(); scrollTo({top: 0, behavior: "smooth"}); } });
+    sel.innerHTML = `<option value="seoul">서울 전체</option>` + Object.entries(GU).map(([k, v]) => `<option value="${k}">${v}</option>`).join("");
+    sel.onchange = () => { S.set("mkScope", sel.value); renderMarket(); };
+    $("#mktable").addEventListener("click", e => { const tr = e.target.closest("tr[data-g]"); if (tr) { sel.value = tr.dataset.g; S.set("mkScope", sel.value); renderMarket(); scrollTo({top: 0, behavior: "smooth"}); } });
   }
-  const gu = S.get("trendGu", F.gus[0] || "11680");
-  sel.value = gu;
-  const ms = GS?.gu[gu]?.months || [];
-  $("#tgname").textContent = "평당가 중간값";
-  const done = ms.filter(m => m[0] < CUR_YM);
-  drawXY($("#tchart"), {series: [{cls: "trade", pts: [], line: done.map(m => [ymdToMs(m[0]), m[2], `<div class="d">${fmtD(m[0])}</div><b>평당 ${fmtPy(m[2])}</b> · ${m[1]}건`])}], yfmt: fmtPy, mode: "x"});
-  drawXY($("#tbars"), {series: [], bars: ms.map(m => [ymdToMs(m[0]), m[1], `<div class="d">${fmtD(m[0])}${m[0] >= ymAdd(CUR_YM, -1) ? " · 신고 진행 중" : ""}</div><b>${m[1]}건</b>`, m[0] >= ymAdd(CUR_YM, -1)]), yfmt: v => Math.round(v), zero: true, mode: "x"});
-  const rows = Object.keys(GU).map(g => { const a = guRecent(g), b = guRecent(g, 12); return {g, py: a.py, n: a.n, yoy: a.py && b.py ? (a.py / b.py - 1) * 100 : null}; }).sort((x, y) => (y.py || 0) - (x.py || 0));
-  $("#gutable").innerHTML = `<tr><th>구</th><th class="n">평당가</th><th class="n">1년 전 대비</th><th class="n">거래</th></tr>` +
-    rows.map(r => `<tr class="clk${r.g === gu ? " sel" : ""}" data-g="${r.g}"><td>${GU[r.g]}</td><td class="n">${fmtPy(r.py)}</td><td class="n ${ud(r.yoy)}">${pct(r.yoy)}</td><td class="n">${r.n.toLocaleString("ko-KR")}</td></tr>`).join("");
+  const scope = S.get("mkScope", "seoul"); sel.value = scope;
+  const D = scope === "seoul" ? MK.seoul : MK.gu[scope];
+  const name = scope === "seoul" ? "서울" : GU[scope];
+  if (!D) { $("#mksum").textContent = "이 구의 데이터가 없습니다."; return; }
+  const n = MK.months.length, curI = mkIdx(CUR_YM), partial = i => i >= mkIdx(ymAdd(CUR_YM, -1));
+  const W = mkWin(), W1 = mkWin(12), Wp = mkWin(3);
+  const wl = W.length ? `${+MK.months[W[0]].slice(5)}~${+MK.months[W[W.length - 1]].slice(5)}월` : "";
+  // 요약 타일
+  const vol = sumAt(D.vol, W) / (W.length || 1), vol1 = sumAt(D.vol, W1) / (W1.length || 1);
+  const nh = nhAt(D, W), nhp = nhAt(D, Wp);
+  const py = avgAt(D.py, W), py1 = avgAt(D.py, W1);
+  const roll = D.py.map((_, i) => avgAt(D.py, [i - 2, i - 1, i].filter(j => j >= 0 && j < (curI < 0 ? n : mkIdx(ymAdd(CUR_YM, -1))))));
+  let peak = null, peakI = -1; roll.forEach((v, i) => { if (v != null && (peak == null || v > peak)) { peak = v; peakI = i; } });
+  const jr = avgAt(D.jr, W), jr1 = avgAt(D.jr, W1);
+  const bs = budgetSel();
+  const band = bs ? bandSeries(MK.band, bs) : null, aff = bs ? bandSeries(MK.afford, bs) : null;
+  const bv = band ? sumAt(band, W) / (W.length || 1) : null, bv1 = band ? sumAt(band, W1) / (W1.length || 1) : null;
+  const affI = W.length ? W[W.length - 1] : -1, aff1I = W1.length ? W1[W1.length - 1] : -1;
+  const chg = (a, b) => (a != null && b) ? (a / b - 1) * 100 : null;
+  const t = (l, v, s) => `<div class="tile"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  const pp = (a, b) => a != null && b != null ? `<b class="${ud(a - b)}">${a - b > 0 ? "+" : ""}${(a - b).toFixed(1)}%p</b>` : "–";
+  $("#mktiles").innerHTML =
+    t(`월 거래량 (${wl})`, `${Math.round(vol).toLocaleString("ko-KR")}<small>건</small>`, `1년 전보다 <b class="${ud(chg(vol, vol1))}">${pct(chg(vol, vol1), 0)}</b>`) +
+    t("신고가 비율", nh != null ? `${nh.toFixed(0)}<small>%</small>` : "–", `직전 3개월보다 ${pp(nh, nhp)}`) +
+    t("평당가 중간값", fmtPy(py), `1년 전보다 <b class="${ud(chg(py, py1))}">${pct(chg(py, py1), 1)}</b> · 고점 대비 <b class="${ud(chg(py, peak))}">${pct(chg(py, peak), 0)}</b>`) +
+    t("전세가율", jr != null ? `${jr.toFixed(0)}<small>%</small>` : "–", `1년 전보다 ${pp(jr, jr1)}`) +
+    t("내 예산대 거래량", bv != null ? `${Math.round(bv).toLocaleString("ko-KR")}<small>건/월</small>` : "–", bs ? `서울 · 1년 전보다 <b class="${ud(chg(bv, bv1))}">${pct(chg(bv, bv1), 0)}</b>` : "찾기 탭에서 가격을 정하면 표시") +
+    t("내 예산 안 단지·면적", aff && affI >= 0 ? `${aff[affI].toLocaleString("ko-KR")}<small>곳</small>` : "–", aff && aff1I >= 0 ? `서울 · 1년 전 ${aff[aff1I].toLocaleString("ko-KR")}곳` : "찾기 탭에서 가격을 정하면 표시");
+  // 한 줄 요약(설명만, 판단은 하지 않음)
+  const parts = [];
+  if (chg(vol, vol1) != null) parts.push(`${wl} 거래량은 1년 전보다 ${Math.abs(chg(vol, vol1)).toFixed(0)}% ${chg(vol, vol1) >= 0 ? "많고" : "적고"}`);
+  if (nh != null) parts.push(`신고가 비율은 ${nh.toFixed(0)}%${nhp != null ? `로 직전 3개월보다 ${nh >= nhp ? "높아요" : "낮아요"}` : "예요"}`);
+  let sumTxt = parts.length ? `${name} ${parts.join(", ")}.` : "";
+  if (chg(py, peak) != null) sumTxt += ` 거래된 집의 평당가 중간값은 1년 전보다 ${pct(chg(py, py1), 0)}, ${peakI >= 0 ? mkLabel(peakI) + " 고점" : "고점"} 대비 ${pct(chg(py, peak), 0)}입니다(어떤 동네가 거래됐는지에 따라 흔들림).`;
+  $("#mksum").textContent = sumTxt;
+  // 차트(이번 달 제외, 최근 2개월은 신고 진행 중 표시)
+  const done = [...Array(n).keys()].filter(i => i !== curI);
+  const barsOf = (arr, unit) => done.map(i => [mkMs(i), arr[i], `<div class="d">${mkLabel(i)}${partial(i) ? " · 신고 진행 중" : ""}</div><b>${Math.round(arr[i]).toLocaleString("ko-KR")}${unit}</b>`, partial(i)]);
+  const lineOf = (vals, fmt, from = 0) => done.filter(i => i >= from && vals[i] != null).map(i => [mkMs(i), vals[i], `<div class="d">${mkLabel(i)}${partial(i) ? " · 신고 진행 중" : ""}</div><b>${fmt(vals[i])}</b>`]);
+  drawXY($("#mkvol"), {series: [], bars: barsOf(D.vol, "건"), yfmt: v => Math.round(v).toLocaleString("ko-KR"), zero: true, mode: "x"});
+  if (band) {
+    $("#mkbandcap").innerHTML = `찾기 탭 조건 <b>${esc(bs.label)}</b>에 들어가는 매매가 몇 건이었는지. <a href="#find">조건 바꾸기 →</a>`;
+    drawXY($("#mkband"), {series: [], bars: barsOf(band, "건"), yfmt: v => Math.round(v).toLocaleString("ko-KR"), zero: true, mode: "x"});
+    $("#mkaffcap").innerHTML = `그달 기준 추정 시세(최근 6개월 거래 중간값)가 <b>${esc(bs.label)}</b> 안에 드는 단지·면적 수. 줄어들면 집값이 내 예산에서 멀어지는 중입니다.`;
+    drawXY($("#mkaff"), {series: [{cls: "trade", pts: [], line: lineOf(aff, v => v.toLocaleString("ko-KR") + "곳", 5)}], yfmt: v => Math.round(v).toLocaleString("ko-KR"), mode: "x"});
+  } else {
+    for (const id of ["mkband", "mkaff"]) { DRAWN.delete($("#" + id)); $("#" + id).innerHTML = `<div class="msg">찾기 탭에서 가격 범위를 정하면 표시됩니다. <a href="#find">찾기로 →</a></div>`; }
+    $("#mkbandcap").textContent = ""; $("#mkaffcap").textContent = "";
+  }
+  const nhPct = D.nh.map((v, i) => D.nhb[i] >= 20 ? v / D.nhb[i] * 100 : null);
+  drawXY($("#mknh"), {series: [{cls: "trade", pts: [], line: lineOf(nhPct, v => v.toFixed(1) + "%", Math.max(0, mkIdx(202301)))}], yfmt: v => v.toFixed(0) + "%", mode: "x"});
+  drawXY($("#mkpy"), {series: [{cls: "trade", pts: [], line: lineOf(D.py, v => "평당 " + fmtPy(v))}], yfmt: fmtPy, mode: "x"});
+  drawXY($("#mkjr"), {series: [{cls: "jeonse", pts: [], line: lineOf(D.jr, v => v.toFixed(1) + "%")}], yfmt: v => v.toFixed(0) + "%", mode: "x"});
+  // 25개 구 비교
+  $("#mktnote").textContent = wl ? `${wl} 기준` : "";
+  const rows = Object.keys(GU).map(g => { const d = MK.gu[g]; if (!d) return null;
+    const a = avgAt(d.py, W), b = avgAt(d.py, W1); return {g, py: a, yoy: chg(a, b), nh: nhAt(d, W), jr: avgAt(d.jr, W)}; }).filter(Boolean).sort((x, y) => (y.py || 0) - (x.py || 0));
+  $("#mktable").innerHTML = `<tr><th>구</th><th class="n">평당가</th><th class="n">1년</th><th class="n">신고가</th><th class="n">전세가율</th></tr>` +
+    rows.map(r => `<tr class="clk${r.g === scope ? " sel" : ""}" data-g="${r.g}"><td>${GU[r.g].replace(/구$/, "")}</td><td class="n">${fmtPy(r.py)}</td><td class="n ${ud(r.yoy)}">${pct(r.yoy, 0)}</td><td class="n">${r.nh != null ? r.nh.toFixed(0) + "%" : "–"}</td><td class="n">${r.jr != null ? r.jr.toFixed(0) + "%" : "–"}</td></tr>`).join("");
 }
 
 // ── 구 지도(서울 모양 격자: 7열 × 5행, 실제 위치를 대략 반영) ──
@@ -686,7 +764,7 @@ function calcOut() {
 }
 
 // ── 백업(내보내기·가져오기) ──
-function backupObj() { return {app: "seoul-home", version: 1, exported_at: new Date().toISOString(), data: {fav: FAV, seen: SEEN, filters: F, budget: B, trendGu: S.get("trendGu", null)}}; }
+function backupObj() { return {app: "seoul-home", version: 1, exported_at: new Date().toISOString(), data: {fav: FAV, seen: SEEN, filters: F, budget: B, mkScope: S.get("mkScope", null)}}; }
 function setupBackup() {
   const msg = t => { $("#bkmsg").textContent = t; };
   $("#bkexp").onclick = () => {
@@ -708,7 +786,7 @@ function setupBackup() {
       if (d.seen && typeof d.seen === "object") { SEEN = d.seen; S.set("seen", SEEN); }
       if (d.filters && typeof d.filters === "object") { F = Object.assign({}, FDEF, d.filters); saveF(); setupFind.sync(); DIRTY = true; }
       if (d.budget && typeof d.budget === "object") { B = d.budget; S.set("budget", B); $("#calcform").dataset.built = ""; renderCalc(); }
-      if (d.trendGu) S.set("trendGu", d.trendGu);
+      if (d.mkScope) S.set("mkScope", d.mkScope);
       msg("가져왔습니다.");
     } catch (err) { msg("이 파일은 가져올 수 없습니다(seoul-home 백업 파일인지 확인)."); }
     e.target.value = "";

@@ -20,6 +20,7 @@ from pathlib import Path
 
 from common import ROOT, load_config, write_json
 import stations as st_mod
+import market as market_mod
 
 KST = timezone(timedelta(hours=9))
 DATA = ROOT / "docs" / "data"
@@ -124,7 +125,8 @@ def main():
                 continue
             ymd = ym * 100 + (day or 1)
             cancelled = 1 if cancel else 0
-            trades[seq].append([ymd, area, price, floor, cancelled, direct])
+            registered = 1 if (len(r) > 7 and r[7]) else 0
+            trades[seq].append([ymd, area, price, floor, cancelled, direct, registered])
             if not cancelled:
                 gu_month[d["region"]][ym].append(price / area * PYEONG)
 
@@ -189,6 +191,8 @@ def main():
             road, last_ymd, areas,
             geo[seq][0] if seq in geo else None, geo[seq][1] if seq in geo else None,
             st_mod.nearest(stations, geo[seq][0], geo[seq][1]) if seq in geo else [],
+            # 1년 거래 회전율(%) = 최근 1년 거래 건수 ÷ 세대수 (세대수 모르면 비움)
+            round(sum(a[10] for a in areas) / kinfo["households"] * 100, 1) if kinfo.get("households") else None,
         ])
         if seq not in geo:
             gname = gu_names.get(gu, "")
@@ -196,7 +200,7 @@ def main():
                          f"서울특별시 {gname} {umd} {jibun}" if (umd and jibun) else "",
                          f"서울특별시 {gname} {road}" if road else ""])
         detail[gu][seq] = {
-            "t": [[t[0], t[1], t[2], t[3], t[4], t[5]] for t in ts],
+            "t": [[t[0], t[1], t[2], t[3], t[4], t[5], t[6]] for t in ts],
             "r": [[r[0], r[1], r[2], r[3]] for r in rs],
         }
 
@@ -207,7 +211,7 @@ def main():
                    + ([f"{st_mod.SOURCE} ({st_file})"] if st_file else []),
         "note": "가격 단위 만원. 해제 거래 제외. 추정시세=최근 6개월 거래(직거래 제외) 중간값.",
         "cols": ["aptSeq", "name", "gu", "umd", "buildYear", "households", "dongs", "topFloor",
-                 "road", "lastDeal", "areas", "lat", "lng", "stations"],
+                 "road", "lastDeal", "areas", "lat", "lng", "stations", "turnover"],
         "stationCols": ["name", "lines", "walkMin", "meters"],
         "areaCols": ["area", "deals", "lastDate", "lastPrice", "est", "high", "highDate",
                      "jeonse", "jeonseN", "jeonseRatio", "n12"],
@@ -216,7 +220,7 @@ def main():
     for gu, d in detail.items():
         write_json(DATA / "detail" / f"{gu}.json", {
             "updated_at": updated,
-            "tCols": ["ymd", "area", "price", "floor", "cancelled", "direct"],
+            "tCols": ["ymd", "area", "price", "floor", "cancelled", "direct", "registered"],
             "rCols": ["ymd", "area", "deposit", "monthly"],
             "apts": d,
         })
@@ -238,6 +242,12 @@ def main():
         "dsr": ld.get("dsr"), "stress": ld.get("stress"), "years": ld.get("years"),
         "sources": {"ltv": ld.get("src_ltv"), "cap": ld.get("src_cap"), "dsr": ld.get("src_dsr")},
     })
+
+    # 시장 온도 탭: 월별 지표(서울·구), 예산 구간 계산용 분포
+    mk = market_mod.build(trades, rents, cur_ym)
+    mk.update({"updated_at": updated, "gu_names": gu_names,
+               "note": "해제 거래 제외. 신고가=같은 단지·면적의 이전 최고가 초과(직거래 제외, 2021.12 이후 기록). 최근 1~2개월은 신고 진행 중."})
+    write_json(DATA / "market.json", mk)
 
     # 좌표가 아직 없는 단지 목록(노트북에서 VWorld 변환 스크립트가 읽음). 공개 정보(주소)만 담는다.
     write_json(DATA / "geo_todo.json", {

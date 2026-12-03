@@ -3,7 +3,7 @@ name: pages (페이지 배포)
 on:
   push:
     branches: [main]
-    paths: ["docs/*.html", "docs/*.js", "docs/icons/**", "docs/data/geo.json", "docs/data/stations/**", "scripts/build_summary.py", "scripts/stations.py", "scripts/reminders.py", "config.yaml", ".github/workflows/pages.yml"]
+    paths: ["docs/*.html", "docs/*.js", "docs/icons/**", "docs/data/geo.json", "docs/data/stations/**", "scripts/build_summary.py", "scripts/stations.py", "scripts/reminders.py", "scripts/market.py", "config.yaml", ".github/workflows/pages.yml"]
   workflow_run:                # 매일 수집이 끝나면 새 데이터로 다시 배포
     workflows: ["collect (실거래가 수집)"]
     types: [completed]
@@ -42,7 +42,7 @@ jobs:
           mkdir -p _site/data
           cp docs/index.html docs/app.js _site/
           cp -r docs/icons _site/
-          cp docs/data/complexes.json docs/data/gu_stats.json docs/data/meta_deals.json docs/data/geo_todo.json docs/data/policy.json _site/data/
+          cp docs/data/complexes.json docs/data/gu_stats.json docs/data/meta_deals.json docs/data/geo_todo.json docs/data/policy.json docs/data/market.json _site/data/
           cp -r docs/data/detail _site/data/
           du -sh _site
       - uses: actions/upload-pages-artifact@v3
