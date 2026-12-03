@@ -31,6 +31,12 @@ jobs:
         env:
           DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
         run: python scripts/collect_kapt.py
+      - name: 주담대 금리(한국은행) 수집
+        if: always()
+        continue-on-error: true
+        env:
+          ECOS_API_KEY: ${{ secrets.ECOS_API_KEY }}
+        run: python scripts/collect_rates.py
       - name: 변경분 커밋
         if: always()
         run: |

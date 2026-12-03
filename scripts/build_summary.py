@@ -224,6 +224,20 @@ def main():
         "note": "월별 [계약년월, 거래건수, 평당가 중간값(만원/3.3㎡)], 해제 제외",
         "gu": stats,
     })
+    # 예산 계산기 기본값(공개 규제값 + 한국은행 최신 주담대 금리)
+    ld = cfg.get("loan_defaults", {})
+    rates_path = DATA / "rates.json"
+    rates = json.loads(rates_path.read_text(encoding="utf-8")) if rates_path.exists() else None
+    write_json(DATA / "policy.json", {
+        "as_of": ld.get("as_of"),
+        "ltv_first": ld.get("ltv_first"), "ltv_general": ld.get("ltv_general"),
+        "cap_tiers": [[150000, ld.get("cap_15", 0) * 10000], [250000, ld.get("cap_25", 0) * 10000], [None, ld.get("cap_over", 0) * 10000]],
+        "dsr": ld.get("dsr"), "stress": ld.get("stress"), "years": ld.get("years"),
+        "rate": rates["rate"] if rates else ld.get("rate_fallback"),
+        "rate_ym": rates["ym"] if rates else ld.get("rate_fallback_ym"),
+        "sources": {"ltv": ld.get("src_ltv"), "cap": ld.get("src_cap"), "dsr": ld.get("src_dsr"), "rate": ld.get("src_rate")},
+    })
+
     # 좌표가 아직 없는 단지 목록(노트북에서 VWorld 변환 스크립트가 읽음). 공개 정보(주소)만 담는다.
     write_json(DATA / "geo_todo.json", {
         "updated_at": updated,

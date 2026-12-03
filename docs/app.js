@@ -523,12 +523,29 @@ function renderGuGrid() {
 // ── 예산 계산기 ──
 const CALC = [
   ["내 자금", [["cash", "모은 돈", "억"], ["gift", "가족 지원·증여", "억"], ["other", "기타 대출(사내대출 등)", "억"]]],
-  ["주택담보대출", [["ltv", "LTV(담보인정비율)", "%", "예: 40"], ["cap", "대출 최대 금액", "억", "예: 6"], ["rate", "금리", "%", "예: 4.0"], ["years", "만기", "년", "예: 30"]]],
-  ["DSR (선택 · 연소득을 넣으면 적용)", [["income", "연소득(세전)", "만원"], ["dsr", "DSR 한도", "%", "예: 40"], ["stress", "스트레스 금리 가산", "%p", "예: 1.5"], ["debtpay", "기존 대출 연간 원리금", "만원"]]],
+  ["주택담보대출", [["ltv", "LTV(담보인정비율)", "%"], ["cap", "대출 최대 금액", "억"], ["rate", "금리", "%"], ["years", "만기", "년"]]],
+  ["DSR (연소득을 넣으면 적용)", [["income", "연소득(세전)", "만원"], ["dsr", "DSR 한도", "%"], ["stress", "스트레스 금리 가산", "%p"], ["debtpay", "기존 대출 연간 원리금", "만원"]]],
   ["부대비용", [["etc", "기타(등기·법무·이사 등)", "만원", "예: 500"], ["relief", "취득세 감면액(생애최초 등)", "만원"], ["taxover", "취득세율 직접 입력", "%", "비우면 법정 세율"]]],
 ];
 let B = S.get("budget", {});
-function v(k) { return num(B[k]); }
+let POL = null;   // 공개 규제 기본값 + 한국은행 최신 주담대 금리(data/policy.json)
+// 칸을 비워 두면 기본값을 쓴다(직접 넣으면 그 값이 우선)
+function defVal(k) {
+  if (!POL) return null;
+  return {ltv: B.first !== false ? POL.ltv_first : POL.ltv_general, rate: POL.rate, years: POL.years, dsr: POL.dsr, stress: POL.stress}[k] ?? null;
+}
+function v(k) { const x = num(B[k]); return x != null ? x : defVal(k); }
+function capFor(P) {                     // 대출 최대 금액: 직접 넣으면 고정값, 비우면 집값 구간별 상한
+  if (num(B.cap) != null) return {amt: num(B.cap) * 10000, tier: false};
+  if (!POL) return null;
+  const t = POL.cap_tiers.find(t => t[0] == null || P <= t[0]);
+  return {amt: t[1], tier: true};
+}
+function placeholderFor(k) {
+  if (!POL) return "";
+  if (k === "cap") return "집값별";
+  const d = defVal(k); return d == null ? "" : "기본 " + d;
+}
 function acqTaxRate(P) {                 // P: 만원. 1주택 유상취득 기본세율(지방세법 제11조)
   if (v("taxover") != null) return v("taxover") / 100;
   const e = P / 10000;
@@ -558,7 +575,7 @@ function annuity(pay, ratePct, years) {   // 연간 상환 가능액 → 대출 
 function loanFor(P) {
   const lim = [];
   if (v("ltv") != null) lim.push(["LTV", P * v("ltv") / 100]);
-  if (v("cap") != null) lim.push(["대출 최대 금액", v("cap") * 10000]);
+  const cap = capFor(P); if (cap) lim.push(["대출 최대 금액", cap.amt]);
   if (v("income") != null && v("dsr") != null && v("rate") != null && v("years")) {
     const pay = v("income") * v("dsr") / 100 - (v("debtpay") || 0);
     lim.push(["DSR", Math.max(0, annuity(pay, v("rate") + (v("stress") || 0), v("years")))]);
@@ -572,7 +589,7 @@ function loanRows(P, L) {
   if (!L.lim.length) return `<div class="kv"><span>주택담보대출</span><b>0 <span class="mute">(대출 조건 미입력)</span></b></div>`;
   const desc = {
     "LTV": `LTV ${v("ltv")}% × 집값 ${fmtE(P)} <span class="mute">· 집값에 비례</span>`,
-    "대출 최대 금액": `대출 최대 금액 <span class="mute">· 고정</span>`,
+    "대출 최대 금액": capFor(P)?.tier ? `대출 최대 금액 <span class="mute">· 집값 ${fmtE(P)} 구간 상한</span>` : `대출 최대 금액 <span class="mute">· 고정</span>`,
     "DSR": `DSR ${v("dsr")}% · 연소득 ${(v("income") || 0).toLocaleString("ko-KR")}만 <span class="mute">· 집값과 무관</span>`,
   };
   return `<div class="kv"><span><b>주택담보대출</b> <span class="mute">(아래 중 가장 작은 값)</span></span><b>${fmtFull(L.amt)}</b></div>` +
@@ -601,16 +618,24 @@ function monthly(L) { if (!L || v("rate") == null || !v("years")) return null; c
 function renderCalc() {
   const form = $("#calcform");
   if (!form.dataset.built) {
-    form.innerHTML = CALC.map(([h, fs]) => `<h4>${h}</h4>` + fs.map(([k, l, u, ph]) => `<div class="cf"><label for="c_${k}">${l}</label><input id="c_${k}" data-k="${k}" inputmode="decimal" placeholder="${ph || ""}"><span class="u">${u}</span></div>`).join("")).join("") +
+    form.innerHTML = CALC.map(([h, fs]) => `<h4>${h}</h4>` + (h === "주택담보대출" ? `<label class="chk" style="margin:2px 0 6px"><input type="checkbox" id="c_first"> 생애최초 주택 구입 <span class="mute">(LTV 70%, 6개월 내 전입 의무)</span></label>` +
+        `<div class="note" style="margin:0 0 4px">흐린 글씨 칸은 <b>공식 기본값</b>을 쓰는 중입니다(최대 금액: 집값 15억 이하 6억·25억 이하 4억·초과 2억). 숫자를 넣으면 그 값이 우선이고, 지우면 기본값으로 돌아갑니다. <button class="mini" id="c_reset" type="button">기본값으로</button></div>` : "") +
+      fs.map(([k, l, u]) => `<div class="cf"><label for="c_${k}">${l}</label><input id="c_${k}" data-k="${k}" inputmode="decimal"><span class="u">${u}</span></div>`).join("") +
+      (h.startsWith("DSR") ? `<div class="note" style="margin:2px 0 4px">스트레스 금리 기본 3%p는 <b>변동금리 기준</b>입니다. 5년 이상 고정(주기형·혼합형)으로 받으면 가산폭이 작아져 한도가 더 커질 수 있으니 은행에서 확인하세요.</div>` : "")).join("") +
       `<div style="margin-top:8px"><label class="chk"><input type="checkbox" id="c_big85"> 전용 85㎡ 초과(농어촌특별세 0.2%)</label></div>` +
       `<div style="margin-top:6px"><label class="chk"><input type="checkbox" id="c_vat"> 중개보수에 부가세 10% 포함</label></div>`;
     form.querySelectorAll("input[data-k]").forEach(i => { i.value = B[i.dataset.k] ?? ""; });
     $("#c_big85").checked = !!B.big85; $("#c_vat").checked = B.vat !== false; $("#c_chk").value = B.chk ?? "";
+    $("#c_first").checked = B.first !== false;
+    const ph = () => form.querySelectorAll("input[data-k]").forEach(i => { i.placeholder = placeholderFor(i.dataset.k); });
+    ph();
+    $("#c_reset").onclick = () => { ["ltv", "cap", "rate", "years", "dsr", "stress"].forEach(k => { delete B[k]; $("#c_" + k).value = ""; }); S.set("budget", B); ph(); calcOut(); };
     form.addEventListener("input", e => {
       const i = e.target;
       if (i.dataset.k) B[i.dataset.k] = i.value.replace(/[^\d.]/g, "");
       if (i.id === "c_big85") B.big85 = i.checked;
       if (i.id === "c_vat") B.vat = i.checked;
+      if (i.id === "c_first") { B.first = i.checked; form.querySelectorAll("input[data-k]").forEach(x => { x.placeholder = placeholderFor(x.dataset.k); }); }
       S.set("budget", B); calcOut();
     });
     $("#c_chk").addEventListener("input", e => { B.chk = e.target.value.replace(/[^\d.]/g, ""); S.set("budget", B); calcOut(); });
@@ -629,7 +654,8 @@ function costRows(c) {
 }
 function calcOut() {
   const r = calcResult(), el = $("#calcres");
-  const srcs = `<div class="src">취득세: 지방세법 제11조 1주택 유상취득 기본세율(6억 이하 1%, 6~9억 구간식, 9억 초과 3%), 지방교육세는 취득세의 10%로 계산 · 중개보수: 서울특별시 주택 중개보수 등에 관한 조례 상한요율(2021.10.19 이후 계약) · 기준 2026.11 확인. 세법·규제는 바뀔 수 있으니 계약 전 위택스·중개사·은행에서 꼭 확인하세요.</div>`;
+  const pol = POL ? `<div class="src"><b>대출 기본값</b> (기준 ${esc(POL.as_of)}) · LTV: ${esc(POL.sources.ltv)} · 최대 금액: ${esc(POL.sources.cap)} · DSR·스트레스 금리·만기: ${esc(POL.sources.dsr)} · 금리 ${POL.rate}%: ${esc(POL.sources.rate)} ${esc(POL.rate_ym)}월 평균(실제 금리는 은행·조건마다 다름)</div>` : "";
+  const srcs = pol + `<div class="src">취득세: 지방세법 제11조 1주택 유상취득 기본세율(6억 이하 1%, 6~9억 구간식, 9억 초과 3%), 지방교육세는 취득세의 10%로 계산 · 중개보수: 서울특별시 주택 중개보수 등에 관한 조례 상한요율(2021.10.19 이후 계약) · 기준 2026.11 확인. 세법·규제는 바뀔 수 있으니 계약 전 위택스·중개사·은행에서 꼭 확인하세요.</div>`;
   if (!r) { el.innerHTML = `<div class="res"><div class="note">위에 내 자금을 넣으면 살 수 있는 최대 가격을 계산합니다.</div></div>` + srcs; }
   else {
     const m = monthly(r.loan.amt);
@@ -696,8 +722,8 @@ function renderFooter() {
   if (!location.hash) history.replaceState(null, "", "#find");
   route();
   try {
-    const [cx, gs, meta] = await Promise.all([getJSON("complexes.json"), getJSON("gu_stats.json"), getJSON("meta_deals.json").catch(() => null)]);
-    CX = cx; GS = gs; META = meta; prepare(cx);
+    const [cx, gs, meta, pol] = await Promise.all([getJSON("complexes.json"), getJSON("gu_stats.json"), getJSON("meta_deals.json").catch(() => null), getJSON("policy.json").catch(() => null)]);
+    CX = cx; GS = gs; META = meta; POL = pol; prepare(cx);
     // 처음 방문이고 계산기 결과가 있으면 가격 기본값 = 내 예산 범위
     if (!S.get("filters", null)) { const r = calcResult(); if (r && r.max) { F.pmax = String(+(r.max / 10000).toFixed(1)); F.pmin = String(Math.max(0, +(r.max / 10000 - 3).toFixed(1))); setupFind.sync(); } }
     renderFooter();
