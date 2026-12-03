@@ -563,9 +563,31 @@ function loanFor(P) {
     const pay = v("income") * v("dsr") / 100 - (v("debtpay") || 0);
     lim.push(["DSR", Math.max(0, annuity(pay, v("rate") + (v("stress") || 0), v("years")))]);
   }
-  if (!lim.length) return {amt: 0, by: "대출 조건 미입력"};
+  if (!lim.length) return {amt: 0, by: "대출 조건 미입력", lim};
   const m = lim.reduce((a, b) => b[1] < a[1] ? b : a);
-  return {amt: Math.max(0, Math.min(m[1], P)), by: m[0]};
+  return {amt: Math.max(0, Math.min(m[1], P)), by: m[0], lim};
+}
+// 대출 한도 3가지를 따로 보여 주고, 가장 작은 값이 적용됐음을 표시
+function loanRows(P, L) {
+  if (!L.lim.length) return `<div class="kv"><span>주택담보대출</span><b>0 <span class="mute">(대출 조건 미입력)</span></b></div>`;
+  const desc = {
+    "LTV": `LTV ${v("ltv")}% × 집값 ${fmtE(P)} <span class="mute">· 집값에 비례</span>`,
+    "대출 최대 금액": `대출 최대 금액 <span class="mute">· 고정</span>`,
+    "DSR": `DSR ${v("dsr")}% · 연소득 ${(v("income") || 0).toLocaleString("ko-KR")}만 <span class="mute">· 집값과 무관</span>`,
+  };
+  return `<div class="kv"><span><b>주택담보대출</b> <span class="mute">(아래 중 가장 작은 값)</span></span><b>${fmtFull(L.amt)}</b></div>` +
+    L.lim.map(([k, val]) => `<div class="kv sub"><span>${k === L.by ? "▶ " : "· "}${desc[k]}</span><b class="${k === L.by ? "" : "mute"}">${fmtE(val)}</b></div>`).join("");
+}
+// LTV 가 한도일 때: 현금이 얼마 이상이면 DSR·최대 금액이 한도가 되어 대출이 더 안 늘어나는지
+function loanNote(P, L) {
+  const fixed = L.lim.filter(x => x[0] !== "LTV");
+  if (!v("ltv") || !fixed.length) return "";
+  const f = fixed.reduce((a, b) => b[1] < a[1] ? b : a);
+  if (L.by === "LTV") {
+    const Pstar = f[1] / (v("ltv") / 100), cashStar = Pstar + costs(Pstar).total - f[1];
+    return `<div class="note" style="margin-top:6px">LTV는 집값의 ${v("ltv")}%라서, 현금이 늘어 더 비싼 집을 살 수 있으면 대출 한도도 같이 커집니다. 내 자금이 약 <b>${fmtE(cashStar)}</b>을 넘으면 그때부터는 ${f[0]}(${fmtE(f[1])})이 한도가 되어 대출이 더 늘지 않습니다.</div>`;
+  }
+  return `<div class="note" style="margin-top:6px">지금은 ${L.by}(${fmtE(L.amt)})이 한도라서, 현금이 더 늘어도 대출은 늘지 않고 현금만큼 살 수 있는 집값이 올라갑니다.</div>`;
 }
 function own() { return ((v("cash") || 0) + (v("gift") || 0) + (v("other") || 0)) * 10000; }
 function calcResult() {
@@ -613,16 +635,16 @@ function calcOut() {
     const m = monthly(r.loan.amt);
     el.innerHTML = `<div class="res"><div class="note">살 수 있는 최대 매매가</div><div class="big">${fmtFull(r.max)}</div>
       <div class="kv"><span>내 자금 합계</span><b>${fmtFull(r.own)}</b></div>
-      <div class="kv"><span>주택담보대출 <span class="mute">(${esc(r.loan.by)} 기준)</span></span><b>${fmtFull(r.loan.amt)}</b></div>
+      ${loanRows(r.max, r.loan)}
       ${m ? `<div class="kv"><span>월 상환액(원리금균등, 대략)</span><b>${Math.round(m).toLocaleString("ko-KR")}만</b></div>` : ""}
-      ${costRows(r.cost)}</div>
+      ${costRows(r.cost)}${loanNote(r.max, r.loan)}</div>
       <div class="btns"><button class="btn" id="c_go" type="button">이 예산으로 단지 찾기</button></div>` + srcs;
     $("#c_go").onclick = () => { F.pmax = String(+(r.max / 10000).toFixed(1)); F.pmin = String(Math.max(0, +(r.max / 10000 - 3).toFixed(1))); saveF(); setupFind.sync(); DIRTY = true; SCROLL.find = 0; go("#find"); };
   }
   const P = num(B.chk) != null ? num(B.chk) * 10000 : null, ce = $("#chkres");
   if (!P) { ce.innerHTML = ""; return; }
   const c = costs(P), L = loanFor(P), need = P + c.total - L.amt, gap = own() - need;
-  ce.innerHTML = `<div class="res"><div class="kv"><span>주택담보대출 <span class="mute">(${esc(L.by)})</span></span><b>${fmtFull(L.amt)}</b></div>${costRows(c)}
+  ce.innerHTML = `<div class="res">${loanRows(P, L)}${costRows(c)}
     <div class="kv"><span><b>필요한 내 자금</b></span><b>${fmtFull(need)}</b></div>
     <div class="kv"><span>${gap >= 0 ? "여유" : "부족"}</span><b class="${gap >= 0 ? "" : "short"}">${fmtFull(Math.abs(gap))}</b></div></div>`;
 }
