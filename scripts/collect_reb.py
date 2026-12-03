@@ -62,6 +62,13 @@ def main() -> int:
         return 0
     gu_names = load_config()["region"]["gu"]          # 코드 → 이름
     old = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
+    # 주간 지수는 매주 목요일 발표(그 주 월요일 기준). 이미 받은 최신 주가 기대값 이상이면 건너뜀
+    now = datetime.now(KST)
+    monday = (now - timedelta(days=now.weekday())).date()
+    expected = monday if now.weekday() >= 3 else monday - timedelta(days=7)
+    if old.get("last_week") and old["last_week"] >= expected.isoformat():
+        print(f"부동산원 지수 이미 최신({old['last_week']}), 다음 발표(목요일) 후 다시 받음")
+        return 0
     start = f"{datetime.now(KST).year - YEARS}01"
     out = {"source": "한국부동산원 R-ONE 주간 아파트 가격동향조사((주) 매매가격지수·(주) 전세가격지수)",
            "updated_at": datetime.now(KST).isoformat(timespec="seconds"), "series": {}}
