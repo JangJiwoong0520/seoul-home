@@ -528,11 +528,11 @@ const CALC = [
   ["부대비용", [["etc", "기타(등기·법무·이사 등)", "만원", "예: 500"], ["relief", "취득세 감면액(생애최초 등)", "만원"], ["taxover", "취득세율 직접 입력", "%", "비우면 법정 세율"]]],
 ];
 let B = S.get("budget", {});
-let POL = null;   // 공개 규제 기본값 + 한국은행 최신 주담대 금리(data/policy.json)
+let POL = null;   // 공개 대출 규제 기본값(data/policy.json). 금리는 직접 입력
 // 칸을 비워 두면 기본값을 쓴다(직접 넣으면 그 값이 우선)
 function defVal(k) {
   if (!POL) return null;
-  return {ltv: B.first !== false ? POL.ltv_first : POL.ltv_general, rate: POL.rate, years: POL.years, dsr: POL.dsr, stress: POL.stress}[k] ?? null;
+  return {ltv: B.first !== false ? POL.ltv_first : POL.ltv_general, years: POL.years, dsr: POL.dsr, stress: POL.stress}[k] ?? null;
 }
 function v(k) { const x = num(B[k]); return x != null ? x : defVal(k); }
 function capFor(P) {                     // 대출 최대 금액: 직접 넣으면 고정값, 비우면 집값 구간별 상한
@@ -544,6 +544,7 @@ function capFor(P) {                     // 대출 최대 금액: 직접 넣으�
 function placeholderFor(k) {
   if (!POL) return "";
   if (k === "cap") return "집값별";
+  if (k === "rate") return "직접 입력";
   const d = defVal(k); return d == null ? "" : "기본 " + d;
 }
 function acqTaxRate(P) {                 // P: 만원. 1주택 유상취득 기본세율(지방세법 제11조)
@@ -629,7 +630,7 @@ function renderCalc() {
     $("#c_first").checked = B.first !== false;
     const ph = () => form.querySelectorAll("input[data-k]").forEach(i => { i.placeholder = placeholderFor(i.dataset.k); });
     ph();
-    $("#c_reset").onclick = () => { ["ltv", "cap", "rate", "years", "dsr", "stress"].forEach(k => { delete B[k]; $("#c_" + k).value = ""; }); S.set("budget", B); ph(); calcOut(); };
+    $("#c_reset").onclick = () => { ["ltv", "cap", "years", "dsr", "stress"].forEach(k => { delete B[k]; $("#c_" + k).value = ""; }); S.set("budget", B); ph(); calcOut(); };
     form.addEventListener("input", e => {
       const i = e.target;
       if (i.dataset.k) B[i.dataset.k] = i.value.replace(/[^\d.]/g, "");
@@ -654,7 +655,7 @@ function costRows(c) {
 }
 function calcOut() {
   const r = calcResult(), el = $("#calcres");
-  const pol = POL ? `<div class="src"><b>대출 기본값</b> (기준 ${esc(POL.as_of)}) · LTV: ${esc(POL.sources.ltv)} · 최대 금액: ${esc(POL.sources.cap)} · DSR·스트레스 금리·만기: ${esc(POL.sources.dsr)} · 금리 ${POL.rate}%: ${esc(POL.sources.rate)} ${esc(POL.rate_ym)}월 평균(실제 금리는 은행·조건마다 다름)</div>` : "";
+  const pol = POL ? `<div class="src"><b>대출 기본값</b> (기준 ${esc(POL.as_of)}) · LTV: ${esc(POL.sources.ltv)} · 최대 금액: ${esc(POL.sources.cap)} · DSR·스트레스 금리·만기: ${esc(POL.sources.dsr)}</div>` : "";
   const srcs = pol + `<div class="src">취득세: 지방세법 제11조 1주택 유상취득 기본세율(6억 이하 1%, 6~9억 구간식, 9억 초과 3%), 지방교육세는 취득세의 10%로 계산 · 중개보수: 서울특별시 주택 중개보수 등에 관한 조례 상한요율(2021.10.19 이후 계약) · 기준 2026.11 확인. 세법·규제는 바뀔 수 있으니 계약 전 위택스·중개사·은행에서 꼭 확인하세요.</div>`;
   if (!r) { el.innerHTML = `<div class="res"><div class="note">위에 내 자금을 넣으면 살 수 있는 최대 가격을 계산합니다.</div></div>` + srcs; }
   else {
@@ -663,7 +664,7 @@ function calcOut() {
       <div class="kv"><span>내 자금 합계</span><b>${fmtFull(r.own)}</b></div>
       ${loanRows(r.max, r.loan)}
       ${m ? `<div class="kv"><span>월 상환액(원리금균등, 대략)</span><b>${Math.round(m).toLocaleString("ko-KR")}만</b></div>` : ""}
-      ${costRows(r.cost)}${loanNote(r.max, r.loan)}</div>
+      ${costRows(r.cost)}${loanNote(r.max, r.loan)}${v("income") != null && v("rate") == null ? `<div class="note short" style="margin-top:6px">금리를 넣어야 DSR(소득 기준) 한도가 계산됩니다. 지금은 LTV·최대 금액만 반영돼 대출이 실제보다 크게 나올 수 있습니다.</div>` : ""}</div>
       <div class="btns"><button class="btn" id="c_go" type="button">이 예산으로 단지 찾기</button></div>` + srcs;
     $("#c_go").onclick = () => { F.pmax = String(+(r.max / 10000).toFixed(1)); F.pmin = String(Math.max(0, +(r.max / 10000 - 3).toFixed(1))); saveF(); setupFind.sync(); DIRTY = true; SCROLL.find = 0; go("#find"); };
   }
