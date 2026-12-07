@@ -21,6 +21,7 @@ from pathlib import Path
 from common import ROOT, load_config, write_json
 import stations as st_mod
 import market as market_mod
+import apply_view as apply_mod
 
 KST = timezone(timedelta(hours=9))
 DATA = ROOT / "docs" / "data"
@@ -241,6 +242,7 @@ def main():
         "cap_tiers": [[150000, ld.get("cap_15", 0) * 10000], [250000, ld.get("cap_25", 0) * 10000], [None, ld.get("cap_over", 0) * 10000]],
         "dsr": ld.get("dsr"), "stress": ld.get("stress"), "years": ld.get("years"),
         "sources": {"ltv": ld.get("src_ltv"), "cap": ld.get("src_cap"), "dsr": ld.get("src_dsr")},
+        "apply_rules": cfg.get("apply_rules", {}),
     })
 
     # 시장 온도 탭: 월별 지표(서울·구), 예산 구간 계산용 분포
@@ -248,6 +250,14 @@ def main():
     mk.update({"updated_at": updated, "gu_names": gu_names,
                "note": "해제 거래 제외. 신고가=같은 단지·면적의 이전 최고가 초과(직거래 제외, 2021.12 이후 기록). 최근 1~2개월은 신고 진행 중."})
     write_json(DATA / "market.json", mk)
+
+    # 청약(분양) 공고: 대략 위치·주변 시세 비교를 붙여 페이지용으로
+    ap_path = DATA / "apply" / "apply.json"
+    if ap_path.exists():
+        ap = json.loads(ap_path.read_text(encoding="utf-8"))
+        write_json(DATA / "apply_view.json", {"updated_at": ap.get("updated_at"), "source": ap.get("source"),
+                                              "regions": ap.get("regions"), "since": ap.get("since"),
+                                              "items": apply_mod.build(ap, items, gu_names, now.date())})
 
     # 좌표가 아직 없는 단지 목록(노트북에서 VWorld 변환 스크립트가 읽음). 공개 정보(주소)만 담는다.
     write_json(DATA / "geo_todo.json", {

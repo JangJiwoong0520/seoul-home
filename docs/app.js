@@ -96,7 +96,7 @@ let VIEW = "", SCROLL = {};
 function route() {
   const h = location.hash.replace(/^#/, "") || "find";
   const [v, a, b] = h.split("/");
-  const next = v === "trend" ? "market" : ["find", "map", "market", "fav", "calc", "apt"].includes(v) ? v : "find";
+  const next = v === "trend" ? "market" : ["find", "map", "market", "apply", "sale", "fav", "calc", "apt"].includes(v) ? v : "find";
   if (VIEW) SCROLL[VIEW] = scrollY;
   document.querySelectorAll(".view").forEach(s => s.hidden = s.id !== "v-" + next);
   document.querySelectorAll("#nav .tab").forEach(t => t.classList.toggle("on", t.dataset.v === next));
@@ -107,8 +107,10 @@ function route() {
   if (next === "fav") renderFav();
   if (next === "calc") renderCalc();
   if (next === "market") renderMarket();
+  if (next === "apply") renderApply();
+  if (next === "sale") renderSale(decodeURIComponent(a || ""));
   if (next === "apt") renderApt(decodeURIComponent(a || ""), b ? +b : null);
-  requestAnimationFrame(() => scrollTo(0, next === "apt" ? 0 : (SCROLL[next] || 0)));
+  requestAnimationFrame(() => scrollTo(0, next === "apt" || next === "sale" ? 0 : (SCROLL[next] || 0)));
 }
 let navFromApp = false;
 function go(h) { navFromApp = true; location.hash = h; }
@@ -541,7 +543,22 @@ const GRID = {"11320":[0,4],"11350":[0,5],"11305":[0,3],
   "11470":[3,0],"11560":[3,1],"11590":[3,2],"11170":[3,3],"11680":[3,4],"11710":[3,5],
   "11530":[4,0],"11545":[4,1],"11620":[4,2],"11650":[4,3]};
 // ── 지도: 단지(실제 지도, Leaflet은 지도 탭을 처음 열 때만 불러옴) / 구별 요약(격자) ──
-let MAPMODE = S.get("mapMode", "apt"), MAP = null, MLAYER = null, MSIG = "";
+let MAPMODE = S.get("mapMode", "apt"), MAP = null, MLAYER = null, MSIG = "", APLAYER = null;
+async function drawApplyLayer() {
+  const on = S.get("mapApply", true), cb = $("#mapap");
+  if (cb) { cb.checked = on; cb.onchange = () => { S.set("mapApply", cb.checked); drawApplyLayer(); }; }
+  if (APLAYER) { APLAYER.remove(); APLAYER = null; }
+  if (!on || !MAP) return;
+  const ap = await loadApply();
+  if (!ap?.items) return;
+  const ms = ap.items.filter(x => x.lat && apStatus(x).k !== "end").map(x => {
+    const st = apStatus(x), nx = apNext(x);
+    return L.circleMarker([x.lat, x.lng], {radius: 9, color: "#ffffff", weight: 2, fillColor: "#f47230", fillOpacity: .95})
+      .bindPopup(() => `<b>${esc(x.name)}</b> <span class="st ${st.k}">${st.t}</span><br><span class="mute">${esc((x.gu ? GU[x.gu] : "") + " " + (x.umd || ""))} · 대략 위치</span>` +
+        (nx ? `<br>${esc(nx.nm)} ${dShort(nx.b)}` : "") + `<br>분양가 ${apRange(x)}<br><a class="go" href="#sale/${encodeURIComponent(x.id)}">청약 정보 →</a>`, {maxWidth: 260});
+  });
+  APLAYER = L.featureGroup(ms).addTo(MAP);
+}
 const PY_BREAKS = [3000, 4000, 5000, 6000, 7500, 9000];   // 평당가(만원) 구간 → RAMP 7단계
 function pyStep(v) { let i = 0; while (i < PY_BREAKS.length && v >= PY_BREAKS[i]) i++; return i; }
 function renderMap() {
@@ -578,6 +595,7 @@ async function renderAptMap() {
     L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(MAP);
     MAP.setView([37.5565, 126.988], 11);
   } else MAP.invalidateSize();
+  drawApplyLayer();
   const sig = JSON.stringify(F);
   if (sig === MSIG && MLAYER) return;
   MSIG = sig;
@@ -623,6 +641,169 @@ function renderGuGrid() {
     el.dataset.bound = 1;
   }
   if (vals.length) $("#ramp").innerHTML = `평당가 낮음 ${RAMP.map(c => `<span class="sw" style="background:${c}"></span>`).join("")} 높음 <span class="mute">(${fmtPy(vals[0][1])} ~ ${fmtPy(vals[vals.length - 1][1])})</span>`;
+}
+
+// ── 청약(분양) 정보: data/apply_view.json (청약 탭·지도에서 처음 필요할 때만 받음) ──
+let AP = null, APP = null;
+function loadApply() { return APP || (APP = getJSON("apply_view.json").catch(() => null)); }
+const TODAY_S = `${NOW.getFullYear()}-${String(NOW.getMonth() + 1).padStart(2, "0")}-${String(NOW.getDate()).padStart(2, "0")}`;
+function dShort(s) { if (!s) return "–"; const d = new Date(s.slice(0, 10) + "T00:00:00"); return isNaN(d) ? s : `${d.getMonth() + 1}.${d.getDate()}(${"일월화수목금토"[d.getDay()]})`; }
+function dday(s) { return Math.round((new Date(s.slice(0, 10) + "T00:00:00") - new Date(TODAY_S + "T00:00:00")) / 864e5); }
+function apSteps(x) {
+  return [["모집공고", [x.pblanc, x.pblanc]], ["특별공급", x.sp], ["1순위(해당지역)", x.r1], ["2순위(해당지역)", x.r2], ["당첨자 발표", [x.ann, x.ann]], ["계약", x.ct]]
+    .filter(s => s[1] && s[1][0]);
+}
+function apStatus(x) {
+  const t = TODAY_S;
+  const first = (x.sp && x.sp[0]) || (x.r1 && x.r1[0]) || (x.rcpt && x.rcpt[0]);
+  const lastRcpt = (x.r2 && (x.r2[1] || x.r2[0])) || (x.r1 && (x.r1[1] || x.r1[0])) || (x.rcpt && x.rcpt[1]);
+  if (first && t < first) return {k: "soon", t: "접수 예정"};
+  if (lastRcpt && t <= lastRcpt) return {k: "on", t: "접수 중"};
+  if (x.ann && t < x.ann) return {k: "wait", t: "발표 대기"};
+  if (x.ct && x.ct[1] && t <= x.ct[1]) return {k: "wait", t: "계약 기간"};
+  return {k: "end", t: "종료"};
+}
+function apNext(x) { for (const [nm, [b, e]] of apSteps(x)) if ((e || b) >= TODAY_S) return {nm, b, e}; return null; }
+function apRange(x) { const p = x.models.map(m => m.price).filter(Boolean); if (!p.length) return "–"; const a = Math.min(...p), b = Math.max(...p); return a === b ? fmtE(a) : `${fmtE(a)}~${fmtE(b)}`; }
+function apNew(x) { return (x.first_seen && dday(x.first_seen) >= -7) || (x.pblanc && dday(x.pblanc) >= -7); }
+function apBest(x) {   // 결과 요약: 1순위 해당지역 최고 경쟁률·최저 당첨가점
+  const rates = x.models.map(m => parseFloat(String(m.rate1 || "").replace(/[^\d.]/g, ""))).filter(v => !isNaN(v));
+  const mins = x.models.map(m => m.score?.min).filter(v => v != null);
+  return [rates.length ? `1순위 최고 ${Math.max(...rates)}:1` : "", mins.length ? `최저 당첨가점 ${Math.min(...mins)}~${Math.max(...mins)}점` : ""].filter(Boolean).join(" · ");
+}
+let APF = S.get("apFilter", "live");
+async function renderApply() {
+  renderMe();
+  AP = await loadApply();
+  if (VIEW !== "apply") return;
+  const el = $("#aplist");
+  if (!AP || !AP.items) { el.innerHTML = `<div class="msg">청약 정보를 아직 받지 못했습니다. 공공데이터포털 활용신청 후 다음 아침 수집 때부터 표시됩니다.</div>`; return; }
+  $("#apupd").textContent = AP.updated_at ? "기준 " + AP.updated_at.slice(5, 10).replace("-", ".") : "";
+  const live = AP.items.filter(x => apStatus(x).k !== "end"), done = AP.items.filter(x => apStatus(x).k === "end");
+  $("#apfilter").innerHTML = [["live", `진행·예정 ${live.length}`], ["end", `지난 공고 ${done.length}`], ["all", "전체"]]
+    .map(([k, l]) => `<button class="chip${APF === k ? " on" : ""}" data-f="${k}" type="button">${l}</button>`).join("");
+  $("#apfilter").onclick = e => { const b = e.target.closest(".chip"); if (b) { APF = b.dataset.f; S.set("apFilter", APF); renderApply(); } };
+  let list = APF === "live" ? live : APF === "end" ? done : AP.items;
+  list = [...list].sort((a, b) => APF === "live" ? ((apNext(a)?.b || "9") < (apNext(b)?.b || "9") ? -1 : 1) : ((b.pblanc || "") > (a.pblanc || "") ? 1 : -1));
+  if (!list.length) { el.innerHTML = `<div class="msg">${APF === "live" ? "지금 진행 중이거나 예정된 서울 분양 공고가 없습니다." : "공고가 없습니다."}</div>`; return; }
+  el.innerHTML = list.map(x => {
+    const st = apStatus(x), nx = apNext(x);
+    const when = nx ? `<span class="next">${esc(nx.nm)} ${dShort(nx.b)}${nx.e && nx.e !== nx.b ? "~" + dShort(nx.e) : ""}${dday(nx.b) >= 0 ? ` · D-${dday(nx.b)}` : ""}</span>` : esc(apBest(x) || "결과 집계 전");
+    const meta = [x.gu ? GU[x.gu].replace(/구$/, "") + " " + (x.umd || "") : x.region, x.total ? `총 ${x.total.toLocaleString("ko-KR")}세대` : "", x.builder].filter(Boolean).join(" · ");
+    return `<div class="row"><button class="rm" data-ap="${esc(x.id)}" type="button" style="padding-left:14px">
+      <div class="r1"><span class="nm">${esc(x.name)}${apNew(x) ? '<span class="badge">NEW</span>' : ""}<span class="st ${st.k}">${st.t}</span></span><span class="pr">${apRange(x)}</span></div>
+      <div class="r2"><span class="l">${esc(meta)}</span></div><div class="r3">${when}</div>
+      ${x.regs.length ? `<div>${x.regs.map(r => `<span class="rg">${esc(r)}</span>`).join("")}</div>` : ""}</button></div>`;
+  }).join("");
+  if (!el.dataset.bound) { el.addEventListener("click", e => { const b = e.target.closest("[data-ap]"); if (b) go("#sale/" + encodeURIComponent(b.dataset.ap)); }); el.dataset.bound = 1; }
+}
+async function renderSale(id) {
+  const el = $("#v-sale");
+  AP = await loadApply();
+  const x = AP?.items?.find(i => i.id === id);
+  if (!x) { el.innerHTML = `<div class="dtop"><button class="back" id="sback" type="button">← 뒤로</button></div><div class="msg">공고를 찾을 수 없습니다.</div>`; $("#sback").onclick = () => history.back(); return; }
+  const st = apStatus(x), nx = apNext(x), me = myScore();
+  const rows = apSteps(x).map(([nm, [b, e]]) => {
+    const isNext = nx && nm === nx.nm;
+    return `<tr class="${isNext ? "nx" : ""}"><td>${esc(nm)}</td><td class="n">${dShort(b)}${e && e !== b ? " ~ " + dShort(e) : ""}</td><td class="n">${(e || b) >= TODAY_S ? "D-" + Math.max(0, dday(b)) : ""}</td></tr>`;
+  }).join("") + (x.movein ? `<tr><td>입주 예정</td><td class="n">${esc(String(x.movein).replace(/(\d{4})(\d{2})/, "$1.$2"))}</td><td></td></tr>` : "");
+  const mdl = x.models.map(m => {
+    const n = m.near || {};
+    const gap = m.price && n.med ? m.price - n.med : null;
+    const sp = Object.entries(m.spd || {}).map(([k, v]) => `${k} ${v}`).join(", ");
+    const sc = m.score;
+    const meCmp = me && sc?.min != null ? `<div class="kv"><span>└ 내 가점 ${me.total}점(간이)</span><b class="${me.total >= sc.min ? "ok" : "ng"}">${me.total >= sc.min ? "최저 당첨가점 이상" : "최저보다 " + (sc.min - me.total) + "점 부족"}</b></div>` : "";
+    return `<div class="mdl"><div class="h"><b>${m.area ? m.area.toFixed(2) + "㎡" : esc(m.ty)}</b><span class="mute" style="font-size:12px">${esc(m.ty)}</span><b style="margin-left:auto">${m.price ? fmtFull(m.price) : "–"}</b></div>
+      <div class="kv"><span>공급</span><b>일반 ${m.gen ?? "–"} · 특별 ${m.sp ?? "–"}${sp ? `<span class="mute" style="font-weight:400"> (${esc(sp)})</span>` : ""}</b></div>
+      <div class="kv"><span>주변 시세 <span class="mute">(같은 ${n.scope || "동"}·비슷한 면적 ${n.n || 0}곳, 참고)</span></span><b>${n.med ? fmtE(n.med) : "–"}${gap != null ? ` <span class="${gap < 0 ? "dn" : "up"}">분양가 ${gap < 0 ? fmtE(-gap) + " 낮음" : fmtE(gap) + " 높음"}</span>` : ""}</b></div>
+      ${n.newMed ? `<div class="kv"><span>└ 10년 이내 준공 단지 <span class="mute">(${n.newN}곳)</span></span><b>${fmtE(n.newMed)}</b></div>` : ""}
+      ${m.rate1 ? `<div class="kv"><span>1순위 해당지역 경쟁률</span><b>${esc(m.rate1)}${/\d/.test(m.rate1) && !/:/.test(m.rate1) ? ":1" : ""}${m.req1 != null ? ` <span class="mute">(${m.req1.toLocaleString("ko-KR")}건)</span>` : ""}</b></div>` : ""}
+      ${sc ? `<div class="kv"><span>당첨 가점(해당지역)</span><b>최저 ${sc.min ?? "–"} · 평균 ${sc.avg ?? "–"} · 최고 ${sc.max ?? "–"}</b></div>${meCmp}` : ""}</div>`;
+  }).join("");
+  el.innerHTML = `<div class="dtop"><button class="back" id="sback" type="button">← 뒤로</button></div>
+    <h2>${esc(x.name)} <span class="st ${st.k}">${st.t}</span></h2>
+    <div class="dsub">${esc(x.addr || "")}<br>${esc([x.kind, x.type, x.total ? `총 ${x.total.toLocaleString("ko-KR")}세대` : "", x.builder ? "시공 " + x.builder : ""].filter(Boolean).join(" · "))}</div>
+    ${x.regs.length ? `<div style="margin:-4px 0 10px">${x.regs.map(r => `<span class="rg">${esc(r)}</span>`).join("")}</div>` : ""}
+    <div class="card"><div class="ch"><h3>일정</h3></div><div class="tbw"><table class="tb">${rows}</table></div></div>
+    <div class="card"><div class="ch"><h3>주택형별</h3><span class="note">분양가는 최고가 기준</span></div>${mdl || `<div class="msg">주택형 정보가 아직 없습니다.</div>`}</div>
+    <div class="btns" style="padding:0">${x.url ? `<a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">청약홈 공고 보기</a>` : ""}${x.home ? `<a class="btn ghost" href="${esc(/^https?:/.test(x.home) ? x.home : "https://" + x.home)}" target="_blank" rel="noopener">분양 홈페이지</a>` : ""}</div>
+    <p class="note">주변 시세는 같은 동(적으면 같은 구)·비슷한 전용면적 단지들의 추정 시세 중간값으로, 신축 프리미엄·입지 차이를 반영하지 않은 <b>참고용</b>입니다. 위치는 동 중심의 대략 위치입니다. 전매제한·실거주 의무·재당첨 제한은 공고문으로 확인하세요.</p>`;
+  $("#sback").onclick = () => { if (navFromApp && history.length > 1) history.back(); else location.hash = "#apply"; };
+}
+
+// ── 내 청약 가점·자격 간이 점검(입력값은 이 기기에만 저장) ──
+let ME = S.get("applyMe", {});
+const ymNow = () => TODAY_S.slice(0, 7);
+function monthsBetween(a, b) { if (!a || !b) return null; const [y1, m1] = a.split("-").map(Number), [y2, m2] = b.split("-").map(Number); return (y2 - y1) * 12 + (m2 - m1); }
+function addYears(ym, n) { const [y, m] = ym.split("-").map(Number); return `${y + n}-${String(m).padStart(2, "0")}`; }
+function acctScore(m) { if (m == null || m < 0) return 0; if (m < 6) return 1; if (m < 12) return 2; return Math.min(17, Math.floor(m / 12) + 2); }
+function myScore() {
+  if (!ME.birth || !ME.acct) return null;
+  const now = ymNow();
+  let noHome = 0, nhYears = null;
+  if (ME.owned !== "now") {
+    let start = addYears(ME.birth, 30);
+    if (ME.married === "y" && ME.marriedAt && ME.marriedAt < start) start = ME.marriedAt;
+    if (ME.owned === "past" && ME.ownedEnd && ME.ownedEnd > start) start = ME.ownedEnd;
+    const m = monthsBetween(start, now);
+    if (m != null && m >= 0) { nhYears = m / 12; noHome = Math.min(32, 2 * (Math.floor(m / 12) + 1)); }
+  }
+  const deps = Math.min(6, Math.max(0, parseInt(ME.deps || "0", 10) || 0));
+  const depScore = 5 * (deps + 1);
+  const am = monthsBetween(ME.acct, now);
+  let acct = acctScore(am);
+  const spouse = ME.married === "y" && ME.spouseAcct ? Math.min(3, Math.floor(acctScore(monthsBetween(ME.spouseAcct, now)) * 0.5)) : 0;
+  acct = Math.min(17, acct + spouse);
+  return {total: noHome + depScore + acct, noHome, nhYears, depScore, deps, acct, spouse, am};
+}
+function renderMe() {
+  const el = $("#apme"), R = POL?.apply_rules || {};
+  const sc = myScore(), open = !!S.get("meOpen", !sc);
+  const sum = sc ? `내 청약 가점(간이) <b class="score">${sc.total}</b>점 / 84` : "내 청약 가점·자격 간이 점검";
+  let body = "";
+  if (open) {
+    const f = (k, l, type = "month", extra = "") => `<div class="cf"><label for="me_${k}">${l}</label><input id="me_${k}" data-k="${k}" type="${type}" ${extra} value="${esc(ME[k] ?? "")}"><span class="u"></span></div>`;
+    const sel = (k, l, opts) => `<div class="cf"><label for="me_${k}">${l}</label><select id="me_${k}" data-k="${k}">${opts.map(([v, t]) => `<option value="${v}"${(ME[k] ?? opts[0][0]) === v ? " selected" : ""}>${t}</option>`).join("")}</select><span class="u"></span></div>`;
+    body = `<div class="cg me">
+      ${f("birth", "생년월")}
+      ${sel("married", "혼인", [["n", "미혼"], ["y", "기혼"]])}
+      ${f("marriedAt", "혼인신고 연월")}
+      ${sel("owned", "주택 소유 이력(세대)", [["never", "없음"], ["past", "있었으나 처분"], ["now", "현재 보유"]])}
+      ${f("ownedEnd", "처분(무주택 시작) 연월")}
+      ${f("deps", "부양가족 수(본인 제외)", "number", 'inputmode="numeric" min="0" max="10"')}
+      ${f("acct", "청약통장 가입 연월")}
+      ${f("pays", "납입 인정 횟수", "number", 'inputmode="numeric" min="0"')}
+      ${f("deposit", "통장 잔액(예치금, 만원)", "number", 'inputmode="numeric" min="0"')}
+      ${f("spouseAcct", "배우자 통장 가입 연월(선택)")}
+      ${sel("head", "세대주", [["y", "예"], ["n", "아니오"]])}
+      ${sel("won5", "최근 5년 내 세대 당첨", [["n", "없음"], ["y", "있음"]])}
+      </div>`;
+  }
+  let res = "";
+  if (sc) {
+    const nhTxt = ME.owned === "now" ? "주택 보유 중 → 가점제 대상 아님" : sc.nhYears == null ? "만 30세 전·미혼이라 아직 0점" : `약 ${sc.nhYears.toFixed(1)}년`;
+    const dep = num(ME.deposit), months = sc.am ?? 0, pays = num(ME.pays);
+    const depArea = dep == null ? null : dep >= (R.deposit_all ?? 1e9) ? "모든 면적" : dep >= (R.deposit_135 ?? 1e9) ? "135㎡ 이하" : dep >= (R.deposit_102 ?? 1e9) ? "102㎡ 이하" : dep >= (R.deposit_85 ?? 1e9) ? "85㎡ 이하" : "부족";
+    const ck = (ok, t) => `<div class="kv"><span>${t}</span><b class="${ok ? "ok" : "ng"}">${ok ? "충족" : "미충족"}</b></div>`;
+    res = `<div class="res">
+      <div class="kv"><span>무주택 기간 <span class="mute">(${esc(nhTxt)})</span></span><b>${sc.noHome} / 32</b></div>
+      <div class="kv"><span>부양가족 ${sc.deps}명</span><b>${sc.depScore} / 35</b></div>
+      <div class="kv"><span>청약통장 가입 ${Math.floor(months / 12)}년 ${months % 12}개월${sc.spouse ? ` + 배우자 ${sc.spouse}점` : ""}</span><b>${sc.acct} / 17</b></div>
+      <h4 style="margin:10px 0 4px;font-size:13px;color:var(--acc)">서울(투기과열지구) 1순위 간이 점검</h4>
+      ${ck(months >= (R.rank1_months ?? 24), `통장 가입 ${R.rank1_months ?? 24}개월 이상`)}
+      ${ck(ME.head !== "n", "세대주")}
+      ${ck(ME.won5 !== "y", "최근 5년 내 세대 당첨 없음")}
+      ${ck(ME.owned !== "now", "무주택(가점제 신청 조건)")}
+      <div class="kv"><span>민영주택 예치금 <span class="mute">(85㎡ 이하 ${R.deposit_85 ?? "?"}만·102㎡ ${R.deposit_102 ?? "?"}만·135㎡ ${R.deposit_135 ?? "?"}만·전 면적 ${R.deposit_all ?? "?"}만)</span></span><b class="${depArea && depArea !== "부족" ? "ok" : "ng"}">${depArea ?? "잔액 입력"}</b></div>
+      <div class="kv"><span>국민주택 납입 ${R.rank1_payments ?? 24}회 이상</span><b class="${pays != null && pays >= (R.rank1_payments ?? 24) ? "ok" : "ng"}">${pays == null ? "횟수 입력" : pays >= (R.rank1_payments ?? 24) ? "충족" : "미충족"}</b></div>
+      </div>`;
+  }
+  el.innerHTML = `<div class="ch" style="cursor:pointer" id="metog"><h3 style="font-weight:600">${sum}</h3><span class="mute">${open ? "접기 ▴" : "입력 ▾"}</span></div>${body}${res}
+    <div class="src">간이 계산이며 실제 자격·점수는 다를 수 있습니다. 기준 ${esc(R.as_of || "")}: ${esc(R.src_score || "")} · ${esc(R.src_rank || "")}. 무주택 기간은 만 30세(그 전에 혼인했다면 혼인신고일)부터 계산합니다. 정확한 확인은 <a href="${esc(R.link || "https://www.applyhome.co.kr")}" target="_blank" rel="noopener">청약홈 가점계산기·자격확인</a>에서 하세요. 입력값은 이 기기 브라우저에만 저장됩니다.</div>`;
+  $("#metog").onclick = () => { S.set("meOpen", !open); renderMe(); };
+  el.querySelectorAll("[data-k]").forEach(i => i.addEventListener("change", () => {
+    ME[i.dataset.k] = i.value; S.set("applyMe", ME); S.set("meOpen", true); renderMe();
+  }));
 }
 
 // ── 예산 계산기 ──
@@ -782,7 +963,7 @@ function calcOut() {
 }
 
 // ── 백업(내보내기·가져오기) ──
-function backupObj() { return {app: "seoul-home", version: 1, exported_at: new Date().toISOString(), data: {fav: FAV, seen: SEEN, filters: F, budget: B, mkScope: S.get("mkScope", null)}}; }
+function backupObj() { return {app: "seoul-home", version: 1, exported_at: new Date().toISOString(), data: {fav: FAV, seen: SEEN, filters: F, budget: B, mkScope: S.get("mkScope", null), applyMe: ME}}; }
 function setupBackup() {
   const msg = t => { $("#bkmsg").textContent = t; };
   $("#bkexp").onclick = () => {
@@ -805,6 +986,7 @@ function setupBackup() {
       if (d.filters && typeof d.filters === "object") { F = Object.assign({}, FDEF, d.filters); saveF(); setupFind.sync(); DIRTY = true; }
       if (d.budget && typeof d.budget === "object") { B = d.budget; S.set("budget", B); $("#calcform").dataset.built = ""; renderCalc(); }
       if (d.mkScope) S.set("mkScope", d.mkScope);
+      if (d.applyMe && typeof d.applyMe === "object") { ME = d.applyMe; S.set("applyMe", ME); }
       msg("가져왔습니다.");
     } catch (err) { msg("이 파일은 가져올 수 없습니다(seoul-home 백업 파일인지 확인)."); }
     e.target.value = "";

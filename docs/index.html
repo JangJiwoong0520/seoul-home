@@ -169,6 +169,22 @@ table.tb{width:100%;border-collapse:collapse;font-size:13px}
 .mksum{font-size:14.5px;line-height:1.6;margin:8px 2px 4px;color:var(--tx)}
 .tile .v small{font-size:12px;font-weight:600;color:var(--sub)}
 #mktiles .tile .s{white-space:normal;line-height:1.4}
+.st{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:1px 6px;margin-left:5px;vertical-align:2px;white-space:nowrap}
+.st.on{background:var(--new);color:#fff}.st.soon{background:var(--s-trade);color:#fff}.st.wait{background:var(--chip);color:var(--sub);border:1px solid var(--bd)}.st.end{background:none;color:var(--mute);border:1px solid var(--bd)}
+.rg{display:inline-block;font-size:10.5px;color:var(--sub);border:1px solid var(--bd);border-radius:4px;padding:0 5px;margin:2px 4px 0 0}
+.next{color:var(--new);font-weight:700}
+.mdl{padding:10px 14px;border-top:1px solid var(--bd2)}
+.mdl:first-child{border-top:0}
+.mdl .h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.mdl .h b{font-size:15px}
+.mdl .kv{padding:3px 0;border:0;font-size:12.5px;align-items:baseline}
+.mdl .kv span{flex:0 1 auto;min-width:96px}
+.mdl .kv b{white-space:normal;text-align:right}
+.tb tr.nx td{background:var(--warn-bg);font-weight:700}
+.me .cf{grid-template-columns:minmax(0,1fr) 120px 34px}
+.me .cf input,.me .cf select{width:100%;text-align:right;background:var(--bg);border:1px solid var(--bd);border-radius:7px;padding:7px 9px;font-size:16px}
+.score{font-size:24px;font-weight:800}
+.ok{color:#1f9d55}.ng{color:var(--warn-tx)}
 .ggrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:8px}
 .gcell{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:58px;border:0;border-radius:7px;padding:4px 1px;font-size:10.5px;line-height:1.2;text-align:center;cursor:pointer;letter-spacing:-.4px;min-width:0}
 .gcell b{font-size:12px}
@@ -214,6 +230,7 @@ footer ul{margin:4px 0;padding-left:18px}
   <button class="tab" data-v="find" type="button">찾기</button>
   <button class="tab" data-v="map" type="button">지도</button>
   <button class="tab" data-v="market" type="button">시장 온도</button>
+  <button class="tab" data-v="apply" type="button">청약</button>
   <button class="tab" data-v="fav" type="button">즐겨찾기</button>
   <button class="tab" data-v="calc" type="button">예산 계산기</button>
 </div></nav>
@@ -249,6 +266,7 @@ footer ul{margin:4px 0;padding-left:18px}
       <div class="seg" id="mapmode"><button data-m="apt" type="button">단지</button><button data-m="gu" type="button">구별 요약</button></div></div>
     <div id="mapapt">
       <p class="note" id="mapnote"></p>
+      <label class="chk" style="margin:0 2px 8px"><input type="checkbox" id="mapap"> 청약 진행·예정 단지 표시 <span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:#f47230;border:2px solid #fff;box-shadow:0 0 0 1px var(--bd)"></span> <span class="mute">(동 중심 대략 위치)</span></label>
       <div id="map"></div>
       <div class="ramp" id="mramp"></div>
       <p class="note">찾기 탭의 조건(가격·면적·준공·세대·구)이 그대로 적용됩니다. <a href="#find">조건 바꾸기 →</a><br>단지 위치: 국토교통부 지오코더(VWorld)로 변환 · 지도 &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors</p>
@@ -305,6 +323,18 @@ footer ul{margin:4px 0;padding-left:18px}
       <div class="tbw"><table class="tb" id="mktable"></table></div></div>
     <p class="note">계산 방법: 국토교통부 실거래가(해제 제외) 기준. 비교는 신고가 거의 끝난 달(이번 달·지난달 제외)의 최근 3개월을 1년 전 같은 기간과 비교합니다. 신고가는 2021년 12월 이후 기록 기준이라 2023년부터 표시합니다.</p>
   </section>
+
+  <!-- 청약 -->
+  <section class="view" id="v-apply" hidden>
+    <div class="dtop"><h2 style="margin:0">청약 정보</h2><span class="note" id="apupd"></span></div>
+    <div class="card" id="apme"></div>
+    <div class="chips" id="apfilter" style="margin:4px 0 10px"></div>
+    <div class="list" id="aplist"><div class="msg">불러오는 중…</div></div>
+    <p class="note">출처: 한국부동산원 청약홈(공공데이터포털). 분양가는 주택형별 최고가 기준. 전매제한·실거주 의무 등 세부 조건은 반드시 청약홈 입주자모집공고문으로 확인하세요.</p>
+  </section>
+
+  <!-- 청약 공고 상세 -->
+  <section class="view" id="v-sale" hidden></section>
 
   <!-- 단지 상세 -->
   <section class="view" id="v-apt" hidden></section>

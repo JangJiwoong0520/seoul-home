@@ -37,6 +37,12 @@ jobs:
         env:
           REB_API_KEY: ${{ secrets.REB_API_KEY }}
         run: python scripts/collect_reb.py
+      - name: 청약홈 분양 공고 수집
+        if: always()
+        continue-on-error: true
+        env:
+          DATA_GO_KR_API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
+        run: python scripts/collect_apply.py
       - name: 변경분 커밋
         if: always()
         run: |
