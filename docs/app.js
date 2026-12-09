@@ -354,6 +354,7 @@ function drawXY(el, cfg) {
   const xs = [], ys = [];
   cfg.series.forEach(s => { s.pts.forEach(p => { xs.push(p[0]); ys.push(p[1]); }); (s.line || []).forEach(p => { xs.push(p[0]); ys.push(p[1]); }); });
   (cfg.bars || []).forEach(p => { xs.push(p[0]); ys.push(p[1]); });
+  if (cfg.ref != null && ys.length) ys.push(cfg.ref);
   if (!ys.length) { el.innerHTML = `<div class="msg">표시할 거래가 없습니다.</div>`; return; }
   let x0 = cfg.x0 ?? Math.min(...xs), x1 = cfg.x1 ?? Math.max(...xs);
   if (x1 - x0 < 864e5 * 60) { x0 -= 864e5 * 30; x1 += 864e5 * 30; }
@@ -373,6 +374,7 @@ function drawXY(el, cfg) {
       g += `<line class="gl" x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" stroke-dasharray="2 3"/><text class="ax" x="${x}" y="${H - 6}" text-anchor="middle">${longR ? "'" + String(y).slice(2) : String(y).slice(2) + "." + String(m + 1).padStart(2, "0")}</text>`;
     }
   }
+  if (cfg.ref != null) { const ry = sy(cfg.ref).toFixed(1); g += `<line x1="${L}" x2="${W - R}" y1="${ry}" y2="${ry}" stroke="var(--sub)" stroke-width="1.2" stroke-dasharray="5 4"/><text class="ax" x="${W - R}" y="${+ry - 4}" text-anchor="end">${cfg.refLabel || ""}</text>`; }
   const hit = [];
   if (cfg.bars) {
     const bw = Math.max(2, (W - L - R) / Math.max(cfg.bars.length, 1) * 0.7);
@@ -526,6 +528,23 @@ async function renderMarket() {
   } else {
     DRAWN.delete($("#mkrebc"));
     $("#mkrebc").innerHTML = `<div class="msg">부동산원 지수를 아직 받지 못했습니다(다음 아침 수집 후 표시).</div>`;
+  }
+  // 매수·매도 심리: 부동산원 매매·전세 수급동향(서울·권역 단위, 100 = 균형)
+  const sdKey = scope === "seoul" ? "seoul" : (REB?.gu_region?.[scope] || null);
+  const sd = sdKey ? rebSer("sale_sd", sdKey) : [], jd = sdKey ? rebSer("jeonse_sd", sdKey) : [];
+  if (sd.length) {
+    const last = sd[sd.length - 1][1], prev = sd.length > 4 ? sd[sd.length - 5][1] : null;
+    $("#mksdnote").textContent = `${sdKey === "seoul" ? "서울" : sdKey + "(" + name + " 포함)"} · ${sd[sd.length - 1][0].slice(5).replace("-", ".")} 주`;
+    $("#mksdlg").innerHTML = `<span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--s-trade)"></i> 매매수급 <b>${last.toFixed(1)}</b>${prev != null ? ` (4주 전 ${prev.toFixed(1)})` : ""}</span>` +
+      (jd.length ? `<span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--s-jeonse)"></i> 전세수급 <b>${jd[jd.length - 1][1].toFixed(1)}</b></span>` : "") +
+      `<span>100보다 높으면 사려는(전세는 구하려는) 사람이 더 많고, 낮으면 팔려는 사람이 더 많습니다. KB 매수우위지수와는 조사·계산 방식이 달라 <b>숫자 수준은 다르고 방향을 보는 용도</b>입니다.</span>`;
+    const L2 = (s2, nm) => s2.map(([d, v]) => [Date.parse(d + "T00:00:00Z"), v, `<div class="d">${d.slice(2).replace(/-/g, ".")} 주</div><b>${nm} ${v.toFixed(1)}</b>`]);
+    drawXY($("#mksdc"), {series: [{cls: "trade", pts: [], line: L2(sd, "매매수급")}].concat(jd.length ? [{cls: "jeonse", pts: [], line: L2(jd, "전세수급")}] : []), yfmt: v => v.toFixed(0), mode: "x", ref: 100, refLabel: "100 = 균형"});
+    if (prev != null) $("#mksum").textContent += ` 매매수급지수는 ${last.toFixed(1)}로 4주 전(${prev.toFixed(1)})보다 ${last >= prev ? "올라" : "내려"} ${last >= 100 ? "아직 사려는 사람이 더 많지만" : "팔려는 사람이 더 많고"}, 심리가 ${last >= prev ? "강해지는" : "약해지는"} 중이에요.`;
+  } else {
+    DRAWN.delete($("#mksdc"));
+    $("#mksdc").innerHTML = `<div class="msg">부동산원 수급지수를 아직 받지 못했습니다(다음 수집 후 표시).</div>`;
+    $("#mksdlg").textContent = ""; $("#mksdnote").textContent = "";
   }
   // 25개 구 비교
   $("#mktnote").textContent = wl ? `${wl} 기준` : "";

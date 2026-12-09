@@ -21,7 +21,9 @@ KST = timezone(timedelta(hours=9))
 KEY = os.environ.get("REB_API_KEY", "").strip()
 BASE = "https://www.reb.or.kr/r-one/openapi"
 OUT = ROOT / "docs" / "data" / "reb_weekly.json"
-TABLES = {"sale": "T244183132827305", "jeonse": "T247713133046872"}
+TABLES = {"sale": "T244183132827305", "jeonse": "T247713133046872",          # 가격지수(구 단위)
+          "sale_sd": "T248163133074619", "jeonse_sd": "T245423133086632"}    # 매매·전세 수급동향(서울·권역 단위)
+SD_KINDS = {"sale_sd", "jeonse_sd"}
 YEARS = 5
 
 
@@ -66,14 +68,28 @@ def main() -> int:
     now = datetime.now(KST)
     monday = (now - timedelta(days=now.weekday())).date()
     expected = monday if now.weekday() >= 3 else monday - timedelta(days=7)
-    if old.get("last_week") and old["last_week"] >= expected.isoformat():
+    up_to_date = bool(old.get("last_week")) and old["last_week"] >= expected.isoformat()
+    kinds = [k for k in TABLES if not up_to_date or k not in old.get("series", {})]
+    if not kinds:
         print(f"부동산원 지수 이미 최신({old['last_week']}), 다음 발표(목요일) 후 다시 받음")
         return 0
     start = f"{datetime.now(KST).year - YEARS}01"
-    out = {"source": "한국부동산원 R-ONE 주간 아파트 가격동향조사((주) 매매가격지수·(주) 전세가격지수)",
-           "updated_at": datetime.now(KST).isoformat(timespec="seconds"), "series": {}}
+    out = {"source": "한국부동산원 R-ONE 주간 아파트 가격동향조사((주) 매매·전세가격지수, (주) 매매·전세수급동향)",
+           "updated_at": datetime.now(KST).isoformat(timespec="seconds"),
+           "series": dict(old.get("series", {})), "gu_region": old.get("gu_region", {})}
     ok = fail = 0
-    for kind, tbl in TABLES.items():
+    if not out["gu_region"]:                       # 구 → 권역 대응표(가격지수 표의 분류 경로로 만든다)
+        try:
+            _, items = get("SttsApiTblItm.do", STATBL_ID=TABLES["sale"], pSize=500)
+            for i in items:
+                full = str(i.get("ITM_FULLNM", ""))
+                for code, nm in gu_names.items():
+                    if i.get("ITM_NM") == nm and full.startswith("서울") and full.count(">") >= 2:
+                        out["gu_region"][code] = full.split(">")[-2]
+        except Exception as e:
+            print(f"[건너뜀] 구→권역 대응표: {mask(e)}")
+    for kind in kinds:
+        tbl = TABLES[kind]
         try:
             _, items = get("SttsApiTblItm.do", STATBL_ID=tbl, pSize=500)
         except Exception as e:
@@ -88,9 +104,12 @@ def main() -> int:
                 continue
             if full == "서울":
                 cls["seoul"] = i["ITM_ID"]
+            elif kind in SD_KINDS:
+                cls[i["ITM_NM"]] = i["ITM_ID"]                    # 강북지역·도심권 등 권역
             for code, nm in gu_names.items():
-                if i.get("ITM_NM") == nm:
+                if i.get("ITM_NM") == nm and kind not in SD_KINDS:
                     cls[code] = i["ITM_ID"]
+                    out["gu_region"][code] = full.split(">")[-2] if full.count(">") >= 2 else ""   # 구 → 권역
         series = {}
         for code, cid in cls.items():
             try:
@@ -104,13 +123,13 @@ def main() -> int:
                     series[code] = old["series"][kind][code]
             time.sleep(0.3)
         out["series"][kind] = series
-        missing = [c for c in list(gu_names) + ["seoul"] if c not in cls]
+        missing = [] if kind in SD_KINDS else [c for c in list(gu_names) + ["seoul"] if c not in cls]
         if missing:
             print(f"{kind}: 분류 코드를 못 찾은 지역 {missing}")
     if not ok:
         print("하나도 받지 못해 기존 파일 유지")
         return 0
-    last = max((s[-1][0] for k in out["series"].values() for s in k.values() if s), default=None)
+    last = max((s[-1][0] for k in ("sale", "jeonse") for s in out["series"].get(k, {}).values() if s), default=None)
     out["last_week"] = last
     write_json(OUT, out)
     print(f"부동산원 주간 지수: 성공 {ok}, 실패 {fail}, 최신 주 {last}")
