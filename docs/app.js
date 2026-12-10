@@ -374,7 +374,7 @@ function drawXY(el, cfg) {
       g += `<line class="gl" x1="${x}" x2="${x}" y1="${T}" y2="${H - B}" stroke-dasharray="2 3"/><text class="ax" x="${x}" y="${H - 6}" text-anchor="middle">${longR ? "'" + String(y).slice(2) : String(y).slice(2) + "." + String(m + 1).padStart(2, "0")}</text>`;
     }
   }
-  if (cfg.ref != null) { const ry = sy(cfg.ref).toFixed(1); g += `<line x1="${L}" x2="${W - R}" y1="${ry}" y2="${ry}" stroke="var(--sub)" stroke-width="1.2" stroke-dasharray="5 4"/><text class="ax" x="${W - R}" y="${+ry - 4}" text-anchor="end">${cfg.refLabel || ""}</text>`; }
+  if (cfg.ref != null) { const ry = sy(cfg.ref).toFixed(1); g += `<line x1="${L}" x2="${W - R}" y1="${ry}" y2="${ry}" stroke="var(--sub)" stroke-width="1.2" stroke-dasharray="5 4"/><text class="ax" x="${W - R}" y="${+ry + 13}" text-anchor="end">${cfg.refLabel || ""}</text>`; }
   const hit = [];
   if (cfg.bars) {
     const bw = Math.max(2, (W - L - R) / Math.max(cfg.bars.length, 1) * 0.7);
