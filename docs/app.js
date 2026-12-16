@@ -276,11 +276,12 @@ async function renderApt(seq, area) {
   $("#dcx input").onchange = e => { D.cancel = e.target.checked; drawAptTable(); };
   $("#dlg").onclick = e => { const b = e.target.closest("button[data-s]"); if (b && b.dataset.s === "jeonse") { D.jeonse = !D.jeonse; drawApt(); } };
   drawAptTiles();
+  loadReb().then(r => { REB = r; if (D && D.seq === seq) { D.rebReady = true; drawAptTiles(); } });
   try {
     const det = await loadDetail(c.gu);
     if (!D || D.seq !== seq) return;
     D.det = det.apts[seq] || {t: [], r: []};
-    drawApt(); drawAptTable();
+    drawAptTiles(); drawApt(); drawAptTable();
   } catch (e) {
     $("#dchart").innerHTML = `<div class="msg">거래 내역을 불러오지 못했습니다.</div>`;
   }
@@ -289,11 +290,26 @@ function drawAptTiles() {
   const a = D.c.areas.find(x => x.a === D.area);
   if (!a) { $("#dtiles").innerHTML = ""; return; }
   const t = (l, v, s) => `<div class="tile"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
+  // 최근 3개월 시세: 추정 시세와 같은 방식(해제·직거래 제외, 2건 이상일 때 중간값)에 기간만 3개월
+  let t3 = t("최근 3개월 시세", "…", "불러오는 중");
+  if (D.det) {
+    const from = ymAdd(CUR_YM, -2) * 100;
+    const p = D.det.t.filter(x => Math.floor(x[1]) === D.area && !x[4] && !x[5] && x[0] >= from).map(x => x[2]);
+    const v3 = p.length >= 2 ? Math.round(median(p)) : null, d3 = v3 != null && a.est ? (v3 / a.est - 1) * 100 : null;
+    t3 = t("최근 3개월 시세", v3 != null ? fmtFull(v3) : "–",
+      v3 != null ? `${p.length}건${d3 != null ? ` · 6개월보다 <b class="${ud(d3)}">${pct(d3, 1)}</b>` : ""}` : `최근 3개월 거래 ${p.length}건(2건 미만)`);
+  }
+  // 이 단지가 있는 구의 부동산원 주간 매매지수(같은 표본 아파트, 매주 발표라 실거래보다 빠름)
+  const gn = GU[D.c.gu] || "구", rs = rebSer("sale", D.c.gu), r4 = rebChg(rs, 4);
+  const tg = !D.rebReady ? t(gn + " 집값 흐름", "…", "불러오는 중")
+    : r4 == null ? t(gn + " 집값 흐름", "–", "부동산원 주간지수 없음")
+    : t(gn + " 집값 흐름", `<span class="${ud(r4)}">${pct(r4, 2)}</span><small> 4주</small>`,
+        `12주 <b class="${ud(rebChg(rs, 12))}">${pct(rebChg(rs, 12), 1)}</b> · 부동산원 주간지수 ${rs[rs.length - 1][0].slice(5).replace("-", ".")} 기준`);
   $("#dtiles").innerHTML =
-    t("추정 시세", a.est != null ? fmtFull(a.est) : "–", a.est != null ? "최근 6개월 거래 중간값" : "최근 6개월 거래 2건 미만") +
+    t("추정 시세", a.est != null ? fmtFull(a.est) : "–", a.est != null ? "최근 6개월 거래 중간값" : "최근 6개월 거래 2건 미만") + t3 +
     t("최근 거래", a.ld ? fmtFull(a.lp) : "–", a.ld ? fmtD(a.ld) + " 계약" : "거래 없음") +
     t("전고점(5년)", a.hi ? fmtFull(a.hi) : "–", a.hi ? `${fmtD(a.hd)} · 지금 <b class="${ud(a.drop)}">${pct(a.drop, 1)}</b>` : "") +
-    t("전세(6개월 중간값)", a.js ? fmtFull(a.js) : "–", a.jr != null ? `전세가율 ${a.jr}% · ${a.jn}건` : "최근 전세 거래 없음");
+    t("전세(6개월 중간값)", a.js ? fmtFull(a.js) : "–", a.jr != null ? `전세가율 ${a.jr}% · ${a.jn}건` : "최근 전세 거래 없음") + tg;
 }
 function aptSeries() {
   const det = D.det || {t: [], r: []}, area = D.area;
@@ -327,9 +343,13 @@ function drawAptTable() {
   const area = D.area;
   if (D.list === "trade") {
     const rows = D.det.t.filter(x => Math.floor(x[1]) === area && (D.cancel || !x[4])).slice(-40).reverse();
-    $("#dtable").innerHTML = rows.length ? `<table class="tb"><tr><th>계약일</th><th class="n">층</th><th class="n">거래가</th><th>비고</th></tr>` +
+    // 이번 달·지난달은 신고 기한(계약 후 30일) 때문에 아직 다 안 들어옴 → 건수와 함께 알려 줌
+    const pm = ymAdd(CUR_YM, -1), inM = (x, ym) => !x[4] && Math.floor(x[0] / 100) === ym;
+    const nA = ym => D.det.t.filter(x => Math.floor(x[1]) === area && inM(x, ym)).length, nAll = ym => D.det.t.filter(x => inM(x, ym)).length;
+    const lag = `<p class="note lag"><b>신고 진행 중</b> ${pm % 100}월 ${nA(pm)}건 · ${CUR_YM % 100}월 ${nA(CUR_YM)}건 <span class="mute">(단지 전체 ${nAll(pm)}건 · ${nAll(CUR_YM)}건)</span><br>계약 후 30일 안에 신고하는 구조라 이 두 달 거래는 앞으로 더 들어옵니다.</p>`;
+    $("#dtable").innerHTML = lag + (rows.length ? `<table class="tb"><tr><th>계약일</th><th class="n">층</th><th class="n">거래가</th><th>비고</th></tr>` +
       rows.map(x => `<tr class="${x[4] ? "cx" : ""}"><td>${fmtD(x[0])}</td><td class="n">${x[3]}</td><td class="n">${fmtFull(x[2])}</td><td class="tag">${[x[4] ? "해제" : "", x[5] ? "직거래" : "", !x[4] && x[6] ? "등기" : "", !x[4] && !x[6] && x[0] < SIX_MO_AGO ? "⚠ 6개월+ 미등기" : ""].filter(Boolean).join(" · ")}</td></tr>`).join("") + `</table>`
-      : `<div class="msg">이 면적의 매매 거래가 없습니다.</div>`;
+      : `<div class="msg">이 면적의 매매 거래가 없습니다.</div>`);
   } else {
     const rows = D.det.r.filter(x => Math.floor(x[1]) === area).slice(-40).reverse();
     $("#dtable").innerHTML = rows.length ? `<table class="tb"><tr><th>계약일</th><th class="n">보증금</th><th class="n">월세</th><th>구분</th></tr>` +
@@ -1018,7 +1038,7 @@ function renderFooter() {
   const srcs = [...new Set([...(CX?.sources || []), ...Object.values(META?.sources || {})])];
   $("#foot").innerHTML = `<b>출처</b><ul>${srcs.map(s => `<li>${esc(s)}</li>`).join("")}</ul>
     데이터 기준: ${esc(up)} (매일 아침 자동 갱신). 계약일 기준 실거래가이며, 신고 기한(계약 후 30일) 때문에 최근 한두 달은 건수가 계속 늘어납니다. 해제된 거래는 통계에서 뺐습니다.<br>
-    추정 시세는 같은 단지·면적의 최근 6개월 거래(직거래 제외) 중간값으로, KB시세·감정가와 다를 수 있습니다.<br>
+    추정 시세는 같은 단지·면적의 최근 6개월 거래(직거래 제외) 중간값으로, KB시세·감정가와 다를 수 있습니다. 최근 3개월 시세는 같은 방식으로 3개월만 본 값이라 더 빨리 움직이지만, 거래가 적으면 크게 흔들립니다. 구 집값 흐름은 한국부동산원 주간 아파트 매매가격지수입니다.<br>
     역까지 도보 시간은 단지 중심~역 중심 직선거리 × 1.3(실제 길 우회) ÷ 분당 75m로 계산한 추정치라, 출구 위치·길에 따라 몇 분 차이가 날 수 있습니다.
     <div class="disc">개인 참고용 페이지입니다. 투자·매수 판단의 근거로 쓰지 마세요. 예산·즐겨찾기 등 입력값은 이 기기 브라우저에만 저장됩니다.</div>`;
   $("#upd").textContent = META?.updated_at ? "기준 " + META.updated_at.slice(5, 10).replace("-", ".") + " " + META.updated_at.slice(11, 16) : "";

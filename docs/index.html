@@ -168,7 +168,9 @@ table.tb{width:100%;border-collapse:collapse;font-size:13px}
 .mksel{background:var(--panel);border:1px solid var(--bd);border-radius:7px;padding:6px 8px;font-size:14px}
 .mksum{font-size:14.5px;line-height:1.6;margin:8px 2px 4px;color:var(--tx)}
 .tile .v small{font-size:12px;font-weight:600;color:var(--sub)}
-#mktiles .tile .s{white-space:normal;line-height:1.4}
+#mktiles .tile .s,#dtiles .tile .s{white-space:normal;line-height:1.4}
+@media (min-width:700px){#dtiles{grid-template-columns:repeat(3,1fr)}}
+.note.lag{margin:8px 2px;line-height:1.5}
 .st{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:1px 6px;margin-left:5px;vertical-align:2px;white-space:nowrap}
 .st.on{background:var(--new);color:#fff}.st.soon{background:var(--s-trade);color:#fff}.st.wait{background:var(--chip);color:var(--sub);border:1px solid var(--bd)}.st.end{background:none;color:var(--mute);border:1px solid var(--bd)}
 .rg{display:inline-block;font-size:10.5px;color:var(--sub);border:1px solid var(--bd);border-radius:4px;padding:0 5px;margin:2px 4px 0 0}
