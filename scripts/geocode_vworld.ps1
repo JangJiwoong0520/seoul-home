@@ -2,6 +2,7 @@
 # VWorld 는 해외(GitHub 서버)에서 접속이 막혀 있어서, 한국 PC 에서 한 번만 실행한다.
 # - 인증키는 화면에서 입력만 받고 파일·로그 어디에도 저장하지 않는다.
 # - 결과는 '다운로드' 폴더의 geo.json 에 저장된다. 중간에 멈춰도 다시 실행하면 이어서 한다.
+# - 결과 파일에는 저장소의 기존 좌표 + 새로 변환한 좌표가 모두 들어간다(그대로 올리면 됨).
 # - 공개 정보(단지 주소)만 보내고, 개인 정보는 다루지 않는다.
 
 $ErrorActionPreference = "Stop"
@@ -15,10 +16,18 @@ $todo = Invoke-RestMethod -Uri $todoUrl -TimeoutSec 60
 $items = @($todo.items)
 
 $done = @{}
+# 저장소에 이미 있는 좌표부터 담는다. 다운로드 폴더에 예전 파일이 없어도 결과 파일에서 기존 좌표가 빠지지 않게 하려는 것.
+Write-Host "저장소의 기존 좌표를 받는 중..." -ForegroundColor Cyan
+$baseUrl = "https://raw.githubusercontent.com/JangJiwoong0520/seoul-home/main/docs/data/geo.json"
+$resp = Invoke-WebRequest -Uri $baseUrl -UseBasicParsing -TimeoutSec 60
+$base = $utf8.GetString($resp.RawContentStream.ToArray()).TrimStart([char]0xFEFF) | ConvertFrom-Json
+foreach ($p in $base.items.PSObject.Properties) { $done[$p.Name] = @($p.Value) }
+Write-Host ("저장소 좌표 " + $done.Count + "곳")
+if ($done.Count -lt 1000) { throw "저장소 좌표를 제대로 받지 못했어요. 잠시 후 다시 실행해 주세요." }
 if (Test-Path $out) {
   $old = [IO.File]::ReadAllText($out, $utf8) | ConvertFrom-Json
   foreach ($p in $old.items.PSObject.Properties) { $done[$p.Name] = @($p.Value) }
-  Write-Host ("이전 결과 " + $done.Count + "곳을 이어서 씁니다.")
+  Write-Host ("다운로드 폴더의 이전 결과까지 합쳐 " + $done.Count + "곳에서 이어서 씁니다.")
 }
 $left = @($items | Where-Object { -not $done.ContainsKey($_[0]) })
 Write-Host ("변환할 단지: " + $left.Count + "곳 (전체 " + $items.Count + "곳)")
