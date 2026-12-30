@@ -539,16 +539,7 @@ async function renderMarket() {
   drawXY($("#mknh"), {series: [{cls: "trade", pts: [], line: lineOf(nhPct, v => v.toFixed(1) + "%", Math.max(0, mkIdx(202301)))}], yfmt: v => v.toFixed(0) + "%", mode: "x"});
   drawXY($("#mkpy"), {series: [{cls: "trade", pts: [], line: lineOf(D.py, v => "평당 " + fmtPy(v))}], yfmt: fmtPy, mode: "x"});
   drawXY($("#mkjr"), {series: [{cls: "jeonse", pts: [], line: lineOf(D.jr, v => v.toFixed(1) + "%")}], yfmt: v => v.toFixed(0) + "%", mode: "x"});
-  // 부동산원 주간 지수 차트(매매·전세, 같은 단위라 한 축)
-  if (rs.length) {
-    $("#mkrebnote").textContent = `${name} · ${REB.last_week || ""} 주`;
-    $("#mkreblg").innerHTML = `<span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--s-trade)"></i> 매매 ${pct(r52, 1)}(1년)</span><span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--s-jeonse)"></i> 전세 ${pct(rebChg(rj, 52), 1)}(1년)</span><span>같은 표본 아파트의 가격 변화(2026.7.6 = 100). 거래 구성에 흔들리지 않아 가격 흐름 보기에 가장 좋습니다. 매주 목요일 발표.</span>`;
-    const L = (s, nm) => s.map(([d, v]) => [Date.parse(d + "T00:00:00Z"), v, `<div class="d">${d.slice(2).replace(/-/g, ".")} 주</div><b>${nm} ${v.toFixed(2)}</b>`]);
-    drawXY($("#mkrebc"), {series: [{cls: "trade", pts: [], line: L(rs, "매매")}, {cls: "jeonse", pts: [], line: L(rj, "전세")}], yfmt: v => v.toFixed(0), mode: "x"});
-  } else {
-    DRAWN.delete($("#mkrebc"));
-    $("#mkrebc").innerHTML = `<div class="msg">부동산원 지수를 아직 받지 못했습니다(다음 아침 수집 후 표시).</div>`;
-  }
+  drawReb();
   // 매수·매도 심리: 부동산원 매매·전세 수급동향(서울·권역 단위, 100 = 균형)
   const sdKey = scope === "seoul" ? "seoul" : (REB?.gu_region?.[scope] || null);
   const sd = sdKey ? rebSer("sale_sd", sdKey) : [], jd = sdKey ? rebSer("jeonse_sd", sdKey) : [];
@@ -573,6 +564,68 @@ async function renderMarket() {
     return {g, py: a, yoy: rr != null ? rr : chg(a, b), nh: nhAt(d, W), jr: avgAt(d.jr, W)}; }).filter(Boolean).sort((x, y) => (y.py || 0) - (x.py || 0));
   $("#mktable").innerHTML = `<tr><th>구</th><th class="n">평당가</th><th class="n">${REB ? "지수 1년" : "1년"}</th><th class="n">신고가</th><th class="n">전세가율</th></tr>` +
     rows.map(r => `<tr class="clk${r.g === scope ? " sel" : ""}" data-g="${r.g}"><td>${GU[r.g].replace(/구$/, "")}</td><td class="n">${fmtPy(r.py)}</td><td class="n ${ud(r.yoy)}">${pct(r.yoy, 0)}</td><td class="n">${r.nh != null ? r.nh.toFixed(0) + "%" : "–"}</td><td class="n">${r.jr != null ? r.jr.toFixed(0) + "%" : "–"}</td></tr>`).join("");
+}
+
+// 부동산원 주간 지수: 그래프(지수 수준) ↔ 주간표(전주 대비 변동률 칸). 보기 방식은 이 기기에 기억.
+const REB_BINS = [0.05, 0.15, 0.30];     // 칸 색 구간(%): 0 / ~0.05 / ~0.15 / ~0.30 / 그 이상
+const r2 = v => Math.round(v * 100) / 100;
+function rebStep(v) { const a = Math.abs(r2(v)); if (!a) return "z"; const i = REB_BINS.findIndex(b => a <= b); return (v > 0 ? "u" : "d") + (i < 0 ? 4 : i + 1); }
+function wkTxt(v) { const x = r2(v); return x ? (x > 0 ? "+" : "") + x.toFixed(2) : "0.00"; }
+function drawReb() {
+  const scope = S.get("mkScope", "seoul"), name = scope === "seoul" ? "서울" : GU[scope];
+  const rs = rebSer("sale", scope), rj = rebSer("jeonse", scope);
+  const view = S.get("rebView", "chart") === "table" ? "table" : "chart", kind = S.get("rebKind", "sale") === "jeonse" ? "jeonse" : "sale", span = S.get("rebSpan", 52) === 104 ? 104 : 52;
+  const card = $("#mkreb");
+  if (!card.dataset.bound) {
+    card.dataset.bound = 1;
+    $("#mkrebv").onclick = e => { const b = e.target.closest("button"); if (b) { S.set("rebView", b.dataset.v); drawReb(); } };
+    $("#mkrebk").onclick = e => { const b = e.target.closest("button"); if (b) { S.set("rebKind", b.dataset.k); drawReb(); } };
+    $("#mkrebs").onclick = e => { const b = e.target.closest("button"); if (b) { S.set("rebSpan", +b.dataset.s); drawReb(); } };
+  }
+  card.querySelectorAll("#mkrebv button").forEach(b => b.classList.toggle("on", b.dataset.v === view));
+  card.querySelectorAll("#mkrebk button").forEach(b => b.classList.toggle("on", b.dataset.k === kind));
+  card.querySelectorAll("#mkrebs button").forEach(b => b.classList.toggle("on", +b.dataset.s === span));
+  $("#mkrebk").hidden = $("#mkrebs").hidden = view !== "table";
+  const box = $("#mkrebc"), tab = $("#mkrebt");
+  if (!rs.length) {
+    DRAWN.delete(box); box.hidden = false; tab.hidden = true; $("#mkreblg").textContent = "";
+    box.innerHTML = `<div class="msg">부동산원 지수를 아직 받지 못했습니다(다음 아침 수집 후 표시).</div>`;
+    return;
+  }
+  $("#mkrebnote").textContent = `${name} · ${REB.last_week || ""} 주`;
+  if (view === "chart") {
+    tab.hidden = true; box.hidden = false;
+    $("#mkreblg").innerHTML = `<span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--s-trade)"></i> 매매 ${pct(rebChg(rs, 52), 1)}(1년)</span><span><i style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--s-jeonse)"></i> 전세 ${pct(rebChg(rj, 52), 1)}(1년)</span><span>같은 표본 아파트의 가격 변화(2026.7.6 = 100). 거래 구성에 흔들리지 않아 가격 흐름 보기에 가장 좋습니다. 매주 목요일 발표.</span>`;
+    const L = (s, nm) => s.map(([d, v]) => [Date.parse(d + "T00:00:00Z"), v, `<div class="d">${d.slice(2).replace(/-/g, ".")} 주</div><b>${nm} ${v.toFixed(2)}</b>`]);
+    drawXY(box, {series: [{cls: "trade", pts: [], line: L(rs, "매매")}, {cls: "jeonse", pts: [], line: L(rj, "전세")}], yfmt: v => v.toFixed(0), mode: "x"});
+    return;
+  }
+  // 주간표: 전주 대비 변동률(%). 부동산원 발표값은 더 정밀한 지수로 계산해 가끔 0.01%p 다를 수 있음.
+  box.hidden = true; tab.hidden = false;
+  $("#mkreblg").innerHTML = `<span>칸 하나 = 한 주의 전주 대비 변동률(%). 오르면 빨강, 내리면 파랑, 많이 움직일수록 진합니다. 설·추석 주는 발표가 없어 빠집니다.</span>`;
+  const s = kind === "sale" ? rs : rj, kn = kind === "sale" ? "매매" : "전세";
+  // 1년 = 최근 12개월, 2년 = 24개월(달 단위로 잘라 첫 줄이 한두 칸만 남지 않게)
+  const all = s.slice(1).map((x, i) => [x[0], (x[1] / s[i][1] - 1) * 100]);
+  const lastYm = all.length ? +all[all.length - 1][0].slice(0, 7).replace("-", "") : 0, fromYm = ymAdd(lastYm, -(span === 104 ? 23 : 11));
+  const ch = all.filter(x => +x[0].slice(0, 7).replace("-", "") >= fromYm);
+  if (!ch.length) { tab.innerHTML = `<div class="msg">표시할 주간 데이터가 없습니다.</div>`; return; }
+  // 맨 끝에서 같은 방향으로 몇 주 연속인지 + 그동안 누적 변동
+  const sg = Math.sign(r2(all[all.length - 1][1]));
+  let k = 0; while (sg && k < all.length && Math.sign(r2(all[all.length - 1 - k][1])) === sg) k++;
+  const cum = k ? (s[s.length - 1][1] / s[s.length - 1 - k][1] - 1) * 100 : 0;
+  const lastK = all.slice(-Math.min(Math.max(k, 1), 6)).map(x => wkTxt(x[1])).join(" → ");
+  const sum = !sg ? `이번 주는 보합(0.00%)이에요.`
+    : k === 1 ? `<b class="${sg > 0 ? "up" : "dn"}">이번 주 ${sg > 0 ? "상승" : "하락"}</b> ${wkTxt(all[all.length - 1][1])}% <span class="mute">(직전 주는 ${all.length > 1 ? wkTxt(all[all.length - 2][1]) + "%" : "–"})</span>`
+    : `<b class="${sg > 0 ? "up" : "dn"}">${k}주 연속 ${sg > 0 ? "상승" : "하락"}</b> · 그동안 ${pct(cum, 2)} <span class="mute">(${k > 6 ? "최근 6주 " : ""}${lastK})</span>`;
+  // 달마다 한 줄(주 날짜 = 조사 기준 월요일)
+  const rows = [];
+  for (const [d, v] of ch) { const ym = d.slice(2, 7).replace("-", "."); if (!rows.length || rows[rows.length - 1].ym !== ym) rows.push({ym, w: []}); rows[rows.length - 1].w.push([d, v]); }
+  const sw = ["d4", "d3", "d2", "d1", "z", "u1", "u2", "u3", "u4"].map(c => `<span style="background:var(--h-${c})"></span>`).join("");
+  tab.innerHTML = `<p class="rsum">${esc(name)} ${kn} ${sum}</p>
+    <div class="rhm" role="table" aria-label="${esc(name)} ${kn} 주간 변동률">${rows.map(r => `<div class="m" role="rowheader">${r.ym}</div>` +
+      r.w.map(([d, v]) => `<div class="c ${rebStep(v)}" role="cell" title="${d.slice(2).replace(/-/g, ".")} 주 ${wkTxt(v)}%"><i>${d.slice(5).replace("-", ".")}</i><b>${wkTxt(v)}</b></div>`).join("") +
+      `<div style="grid-column:span ${5 - r.w.length}"></div>`.repeat(r.w.length < 5 ? 1 : 0)).join("")}</div>
+    <div class="rlg"><span>내림</span><div class="sw">${sw}</div><span>오름</span><span class="mute">· 구간 0.05 / 0.15 / 0.30%</span></div>`;
 }
 
 // ── 구 지도(서울 모양 격자: 7열 × 5행, 실제 위치를 대략 반영) ──

@@ -22,6 +22,7 @@
   --s-trade:#257de0;--s-jeonse:#00b894;
   --tip:#0d1b33;--tiptx:#fff;--warn-bg:#fff4e0;--warn-tx:#8a5300;--btn-on:#0d1b33;--btn-ontx:#fff;
   --chip:#f2f4f7;--new:#e8590c;
+  --h-z:#eceff3;--h-u1:#fde3e0;--h-u2:#f7b0a8;--h-u3:#cf3a31;--h-u4:#a81e1e;--h-d1:#e2ecfb;--h-d2:#a9c7f3;--h-d3:#2f6fd0;--h-d4:#173f8f;
 }
 @media (prefers-color-scheme:dark){
   :root:where(:not([data-theme="light"])){
@@ -33,6 +34,7 @@
     --s-trade:#338ced;--s-jeonse:#00a888;
     --tip:#24324a;--tiptx:#e6ebf2;--warn-bg:#2b2213;--warn-tx:#f3c375;--btn-on:#e6ebf2;--btn-ontx:#0b0f16;
     --chip:#1a2230;--new:#ff8a4c;
+    --h-z:#232c3a;--h-u1:#3c2327;--h-u2:#64282b;--h-u3:#a3302f;--h-u4:#cc3d37;--h-d1:#1b2a40;--h-d2:#1d3f70;--h-d3:#2459b0;--h-d4:#2f6cd2;
   }
 }
 :root[data-theme="dark"]{
@@ -44,6 +46,7 @@
   --s-trade:#338ced;--s-jeonse:#00a888;
   --tip:#24324a;--tiptx:#e6ebf2;--warn-bg:#2b2213;--warn-tx:#f3c375;--btn-on:#e6ebf2;--btn-ontx:#0b0f16;
   --chip:#1a2230;--new:#ff8a4c;
+  --h-z:#232c3a;--h-u1:#3c2327;--h-u2:#64282b;--h-u3:#a3302f;--h-u4:#cc3d37;--h-d1:#1b2a40;--h-d2:#1d3f70;--h-d3:#2459b0;--h-d4:#2f6cd2;
 }
 *{box-sizing:border-box}
 html{-webkit-text-size-adjust:100%}
@@ -171,6 +174,20 @@ table.tb{width:100%;border-collapse:collapse;font-size:13px}
 #mktiles .tile .s,#dtiles .tile .s{white-space:normal;line-height:1.4}
 @media (min-width:700px){#dtiles{grid-template-columns:repeat(3,1fr)}}
 .note.lag{margin:8px 2px;line-height:1.5}
+/* 부동산원 주간표: 전주 대비 변동률 칸(오르면 빨강·내리면 파랑, 0 근처는 회색) */
+.rbar{display:flex;flex-wrap:wrap;gap:6px;padding:0 14px 6px}
+.rtab{padding:4px 14px 14px;max-width:680px}
+.rsum{font-size:13.5px;margin:2px 0 8px;line-height:1.5}
+.rhm{display:grid;grid-template-columns:40px repeat(5,minmax(0,1fr));gap:3px}
+.rhm .m{font-size:11px;color:var(--sub);display:flex;align-items:center;font-weight:600}
+.rhm .c{border-radius:5px;padding:4px 1px 5px;text-align:center;line-height:1.25;min-width:0;background:var(--h-z);color:var(--tx)}
+.rhm .c i{display:block;font-style:normal;font-size:10px;opacity:.75}
+.rhm .c b{font-size:12.5px;letter-spacing:-.2px}
+.rhm .u1{background:var(--h-u1)}.rhm .u2{background:var(--h-u2)}.rhm .u3{background:var(--h-u3);color:#fff}.rhm .u4{background:var(--h-u4);color:#fff}
+.rhm .d1{background:var(--h-d1)}.rhm .d2{background:var(--h-d2)}.rhm .d3{background:var(--h-d3);color:#fff}.rhm .d4{background:var(--h-d4);color:#fff}
+.rlg{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--sub);margin:10px 0 0;flex-wrap:wrap}
+.rlg .sw{display:flex;gap:2px}
+.rlg .sw span{width:22px;height:12px;border-radius:3px}
 .st{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:1px 6px;margin-left:5px;vertical-align:2px;white-space:nowrap}
 .st.on{background:var(--new);color:#fff}.st.soon{background:var(--s-trade);color:#fff}.st.wait{background:var(--chip);color:var(--sub);border:1px solid var(--bd)}.st.end{background:none;color:var(--mute);border:1px solid var(--bd)}
 .rg{display:inline-block;font-size:10.5px;color:var(--sub);border:1px solid var(--bd);border-radius:4px;padding:0 5px;margin:2px 4px 0 0}
@@ -320,7 +337,10 @@ footer ul{margin:4px 0;padding-left:18px}
     <div class="card"><div class="ch"><h3>내 예산 안 단지 수</h3><span class="note">서울 전체</span></div>
       <div class="lg"><span id="mkaffcap"></span></div><div class="cv sm" id="mkaff"></div></div>
     <div class="card" id="mkreb"><div class="ch"><h3>부동산원 주간 아파트 가격지수</h3><span class="note" id="mkrebnote"></span></div>
-      <div class="lg" id="mkreblg"></div><div class="cv" id="mkrebc"><div class="msg">불러오는 중…</div></div></div>
+      <div class="rbar"><div class="seg" id="mkrebv"><button data-v="chart" type="button">그래프</button><button data-v="table" type="button">주간표</button></div>
+        <div class="seg" id="mkrebk"><button data-k="sale" type="button">매매</button><button data-k="jeonse" type="button">전세</button></div>
+        <div class="seg" id="mkrebs"><button data-s="52" type="button">1년</button><button data-s="104" type="button">2년</button></div></div>
+      <div class="lg" id="mkreblg"></div><div class="cv" id="mkrebc"><div class="msg">불러오는 중…</div></div><div class="rtab" id="mkrebt" hidden></div></div>
     <div class="card" id="mksd"><div class="ch"><h3>매수·매도 심리(부동산원 수급지수)</h3><span class="note" id="mksdnote"></span></div>
       <div class="lg" id="mksdlg"></div><div class="cv" id="mksdc"><div class="msg">불러오는 중…</div></div></div>
     <div class="card"><div class="ch"><h3>25개 구 비교</h3><span class="note" id="mktnote"></span></div>
