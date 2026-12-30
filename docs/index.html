@@ -187,7 +187,8 @@ table.tb{width:100%;border-collapse:collapse;font-size:13px}
 .rhm .d1{background:var(--h-d1)}.rhm .d2{background:var(--h-d2)}.rhm .d3{background:var(--h-d3);color:#fff}.rhm .d4{background:var(--h-d4);color:#fff}
 .rlg{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--sub);margin:10px 0 0;flex-wrap:wrap}
 .rlg .sw{display:flex;gap:2px}
-.rlg .sw span{width:22px;height:12px;border-radius:3px}
+.rlg .sw span{width:18px;height:12px;border-radius:3px}
+.rlg .mute{flex-basis:100%}
 .st{display:inline-block;font-size:11px;font-weight:700;border-radius:4px;padding:1px 6px;margin-left:5px;vertical-align:2px;white-space:nowrap}
 .st.on{background:var(--new);color:#fff}.st.soon{background:var(--s-trade);color:#fff}.st.wait{background:var(--chip);color:var(--sub);border:1px solid var(--bd)}.st.end{background:none;color:var(--mute);border:1px solid var(--bd)}
 .rg{display:inline-block;font-size:10.5px;color:var(--sub);border:1px solid var(--bd);border-radius:4px;padding:0 5px;margin:2px 4px 0 0}
@@ -342,7 +343,10 @@ footer ul{margin:4px 0;padding-left:18px}
         <div class="seg" id="mkrebs"><button data-s="52" type="button">1년</button><button data-s="104" type="button">2년</button></div></div>
       <div class="lg" id="mkreblg"></div><div class="cv" id="mkrebc"><div class="msg">불러오는 중…</div></div><div class="rtab" id="mkrebt" hidden></div></div>
     <div class="card" id="mksd"><div class="ch"><h3>매수·매도 심리(부동산원 수급지수)</h3><span class="note" id="mksdnote"></span></div>
-      <div class="lg" id="mksdlg"></div><div class="cv" id="mksdc"><div class="msg">불러오는 중…</div></div></div>
+      <div class="rbar"><div class="seg" id="mksdv"><button data-v="chart" type="button">그래프</button><button data-v="table" type="button">주간표</button></div>
+        <div class="seg" id="mksdk"><button data-k="sale" type="button">매매</button><button data-k="jeonse" type="button">전세</button></div>
+        <div class="seg" id="mksds"><button data-s="52" type="button">1년</button><button data-s="104" type="button">2년</button></div></div>
+      <div class="lg" id="mksdlg"></div><div class="cv" id="mksdc"><div class="msg">불러오는 중…</div></div><div class="rtab" id="mksdt" hidden></div></div>
     <div class="card"><div class="ch"><h3>25개 구 비교</h3><span class="note" id="mktnote"></span></div>
       <div class="tbw"><table class="tb" id="mktable"></table></div></div>
     <p class="note">계산 방법: 국토교통부 실거래가(해제 제외) 기준. 비교는 신고가 거의 끝난 달(이번 달·지난달 제외)의 최근 3개월을 1년 전 같은 기간과 비교합니다. 신고가는 2021년 12월 이후 기록 기준이라 2023년부터 표시합니다.</p>
